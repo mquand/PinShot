@@ -8,6 +8,12 @@
 "menu.clear_unpinned" = "Clear Unpinned";
 "menu.empty" = "No clipboard or screenshot history yet.";
 "menu.auto_annotator" = "Open editor after screenshot";
+"menu.shortcuts" = "Keyboard Shortcuts";
+"shortcut.clipboard" = "Clipboard History";
+"shortcut.screenshot" = "Screenshot Region";
+"shortcut.fullscreen" = "Fullscreen Shot";
+"shortcut.recording" = "Press shortcut…";
+"shortcut.reset" = "Reset defaults";
 "menu.launch_at_login" = "Launch at Login";
 "menu.language" = "Language";
 "menu.lang_system" = "System";

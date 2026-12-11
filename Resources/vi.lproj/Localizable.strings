@@ -8,6 +8,12 @@
 "menu.clear_unpinned" = "Xóa mục chưa ghim";
 "menu.empty" = "Chưa có lịch sử copy hay ảnh chụp.";
 "menu.auto_annotator" = "Mở trình vẽ ngay sau khi chụp";
+"menu.shortcuts" = "Cài đặt phím tắt";
+"shortcut.clipboard" = "Mở Clipboard";
+"shortcut.screenshot" = "Chụp vùng / cửa sổ";
+"shortcut.fullscreen" = "Chụp toàn màn hình";
+"shortcut.recording" = "Nhấn phím tắt…";
+"shortcut.reset" = "Khôi phục mặc định";
 "menu.launch_at_login" = "Khởi động cùng macOS";
 "menu.language" = "Ngôn ngữ";
 "menu.lang_system" = "Theo hệ thống";

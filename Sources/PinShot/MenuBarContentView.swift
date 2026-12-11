@@ -6,6 +6,7 @@ struct MenuBarContentView: View {
     @EnvironmentObject var clipboard: ClipboardManager
     @EnvironmentObject var screenshot: ScreenshotService
     @EnvironmentObject var updater: AppUpdater
+    @EnvironmentObject var hotkeys: HotkeyManager
 
     let onOpenClipboardPanel: () -> Void
     let onOpenAnnotator: (HistoryItem) -> Void
@@ -46,7 +47,7 @@ struct MenuBarContentView: View {
                 HStack {
                     Label(L("menu.open_clipboard"), systemImage: "clipboard")
                     Spacer()
-                    Text("⌥V")
+                    Text(hotkeys.clipboardShortcut.displayString)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -117,6 +118,40 @@ struct MenuBarContentView: View {
 
             Toggle(L("menu.auto_annotator"), isOn: $autoOpenAnnotator)
                 .font(.caption)
+
+            DisclosureGroup(L("menu.shortcuts")) {
+                VStack(spacing: 6) {
+                    HStack {
+                        Text(L("shortcut.clipboard"))
+                            .font(.caption)
+                        Spacer()
+                        ShortcutRecorderButton(shortcut: $hotkeys.clipboardShortcut)
+                    }
+                    HStack {
+                        Text(L("shortcut.screenshot"))
+                            .font(.caption)
+                        Spacer()
+                        ShortcutRecorderButton(shortcut: $hotkeys.screenshotShortcut)
+                    }
+                    HStack {
+                        Text(L("shortcut.fullscreen"))
+                            .font(.caption)
+                        Spacer()
+                        ShortcutRecorderButton(shortcut: $hotkeys.fullscreenShortcut)
+                    }
+                    HStack {
+                        Spacer()
+                        Button(L("shortcut.reset")) {
+                            hotkeys.resetDefaults()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .font(.caption)
 
             Toggle(L("menu.launch_at_login"), isOn: $launchAtLogin)
                 .font(.caption)

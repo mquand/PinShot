@@ -6,6 +6,7 @@ struct PinShotApp: App {
     @StateObject private var clipboard: ClipboardManager
     @StateObject private var screenshot: ScreenshotService
     @StateObject private var updater = AppUpdater()
+    @StateObject private var hotkeys = HotkeyManager()
 
     private let panelController = ClipboardPanelController()
     private let annotatorController = AnnotatorWindowController()
@@ -35,6 +36,7 @@ struct PinShotApp: App {
             .environmentObject(clipboard)
             .environmentObject(screenshot)
             .environmentObject(updater)
+            .environmentObject(hotkeys)
             .onAppear {
                 bootstrapServices()
             }
@@ -54,24 +56,18 @@ struct PinShotApp: App {
             annotatorController.open(item: item, store: store, clipboard: clipboard)
         }
 
-        let handleKey: (NSEvent) -> Void = { event in
-            let mods = event.modifierFlags.intersection([.option, .command, .shift, .control])
-            // ⌥V (keyCode 9) -> Toggle Clipboard History Panel
-            if event.keyCode == 9 && mods == [.option] {
-                Task { @MainActor in
-                    panelController.toggle(store: store, clipboard: clipboard) { item in
-                        annotatorController.open(item: item, store: store, clipboard: clipboard)
-                    }
+        hotkeys.start(
+            onClipboard: {
+                panelController.toggle(store: store, clipboard: clipboard) { item in
+                    annotatorController.open(item: item, store: store, clipboard: clipboard)
                 }
+            },
+            onScreenshot: {
+                screenshot.captureInteractive(fullscreen: false)
+            },
+            onFullscreen: {
+                screenshot.captureInteractive(fullscreen: true)
             }
-            // ⌥⇧S (keyCode 1) -> 1-Button Screenshot
-            if event.keyCode == 1 && mods == [.option, .shift] {
-                Task { @MainActor in
-                    screenshot.captureInteractive(fullscreen: false)
-                }
-            }
-        }
-
-        NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: handleKey)
+        )
     }
 }
