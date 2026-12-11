@@ -292,20 +292,23 @@ private struct KeyboardNavModifier: ViewModifier {
     let onNumber: (Int) -> Void
 
     func body(content: Content) -> some View {
-        content
-            .onKeyPress(.downArrow)  { onDown();  return .handled }
-            .onKeyPress(.upArrow)    { onUp();    return .handled }
-            .onKeyPress(.return)     { onEnter(); return .handled }
-            .onKeyPress(.space)      { onSpace(); return .handled }
-            .onKeyPress(characters: "1") { onNumber(0); return .handled }
-            .onKeyPress(characters: "2") { onNumber(1); return .handled }
-            .onKeyPress(characters: "3") { onNumber(2); return .handled }
-            .onKeyPress(characters: "4") { onNumber(3); return .handled }
-            .onKeyPress(characters: "5") { onNumber(4); return .handled }
-            .onKeyPress(characters: "6") { onNumber(5); return .handled }
-            .onKeyPress(characters: "7") { onNumber(6); return .handled }
-            .onKeyPress(characters: "8") { onNumber(7); return .handled }
-            .onKeyPress(characters: "9") { onNumber(8); return .handled }
+        // onKeyPress requires macOS 14; the app still supports macOS 13.
+        if #available(macOS 14.0, *) {
+            content
+                .onKeyPress(.downArrow)  { onDown();  return .handled }
+                .onKeyPress(.upArrow)    { onUp();    return .handled }
+                .onKeyPress(.return)     { onEnter(); return .handled }
+                .onKeyPress(.space)      { onSpace(); return .handled }
+                .onKeyPress(characters: CharacterSet(charactersIn: "123456789")) { press in
+                    guard let ch = press.characters.first,
+                          let number = Int(String(ch)),
+                          !press.modifiers.contains(.command) else { return .ignored }
+                    onNumber(number - 1)
+                    return .handled
+                }
+        } else {
+            content
+        }
     }
 }
 
