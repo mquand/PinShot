@@ -6,28 +6,90 @@
 
 **1-click Screenshot + Quick Annotator + `Win + V` Multi-Paste Clipboard History for macOS — native Swift, ultra-lightweight.**
 
+[![Release](https://img.shields.io/github/v/release/mquand/PinShot)](https://github.com/mquand/PinShot/releases)
 ![Platform](https://img.shields.io/badge/macOS-13%2B-black)
 ![License](https://img.shields.io/badge/license-MIT-blue)
+
+[Tiếng Việt](#tiếng-việt) · [English](#english)
 
 </div>
 
 ---
 
-## Tính năng
+## Tiếng Việt
 
-- **Chụp màn hình 1 nút (`⌥⇧S`):** Chụp vùng / cửa sổ hoặc toàn màn hình trực tiếp từ Menu Bar, tự động lưu vào lịch sử PinShot (không làm rác Desktop).
+### Tính năng
+- **Chụp màn hình 1 nút (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
 - **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, thêm chữ, làm mờ che thông tin nhạy cảm (`CIPixellate`), Undo/Redo, bấm **Copy & Xong** để copy và cập nhật đè vào lịch sử.
 - **Lịch sử Clipboard kiểu `Win + V` (`⌥V`):**
   - Floating popup nổi không cướp focus, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
-  - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text -> gộp dán 1 phát; có Ảnh -> dán tuần tự từng mục).
-- **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build trực tiếp bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa và chỉ cache thumbnail nhỏ trong RAM.
-- **Đa ngôn ngữ:** Tiếng Việt / English / Theo hệ thống.
-- **Tự cập nhật & Login Item:** Kiểm tra GitHub Releases + khởi động cùng macOS (`SMAppService`).
+  - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
+- **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa (`~/Library/Application Support/PinShot/`) và chỉ cache thumbnail nhỏ trong RAM.
+- **Tùy chỉnh phím tắt, Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
 
-## Build từ source (không cần Xcode)
+### Cài đặt & Thiết lập lần đầu (Bắt buộc)
+
+1. **Cài đặt app:**
+   - Tải `PinShot-vX.Y.Z.dmg` tại [Releases](https://github.com/mquand/PinShot/releases) và kéo **PinShot.app** vào thư mục **Applications**.
+   - Vì app dùng **ad-hoc sign** (chưa qua notarization của Apple), lần đầu mở nếu macOS báo chặn, hãy **chuột phải vào PinShot.app → Open**, hoặc chạy lệnh sau trong Terminal:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/PinShot.app
+     ```
+
+2. **Cấp 2 quyền hệ thống để app hoạt động đầy đủ:**
+   - **Quyền Ghi màn hình (Screen Recording)** — *để chụp được các cửa sổ app đang mở thay vì chỉ thấy hình nền:*
+     - Mở **System Settings** (Cài đặt hệ thống) → **Privacy & Security** (Quyền riêng tư & Bảo mật) → **Screen & System Audio Recording**.
+     - Bật công tắc cho **PinShot** (nếu chưa có, bấm `+` và chọn `/Applications/PinShot.app`).
+   - **Quyền Trợ năng (Accessibility)** — *để dùng phím tắt toàn cục và tự động dán (`Cmd + V`) vào app khác:*
+     - Mở **System Settings** → **Privacy & Security** → **Accessibility**.
+     - Bật công tắc cho **PinShot** (hoặc bấm nút **Cấp quyền** ngay trên popup Clipboard).
+   - Sau khi bật quyền, **thoát PinShot và mở lại** để macOS áp dụng quyền mới.
+
+3. **Tùy chỉnh nhanh sau khi mở:**
+   - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F` theo thói quen.
+   - Bật **Khởi động cùng macOS** nếu muốn app tự chạy nền mỗi khi mở máy.
+
+---
+
+## English
+
+### Features
+- **1-Click Screenshot (`⌥⇧S`):** Capture a region or app window (press `Space` while capturing to select an open window) or fullscreen (`⌥⇧F`). Captures are saved directly to PinShot history without cluttering your Desktop.
+- **Quick Annotator:** Draw arrows, rectangles, text, and blur/pixelate sensitive areas (`CIPixellate`) with Undo/Redo. Click **Copy & Done** to copy to clipboard and update the history entry in-place.
+- **`Win + V` Clipboard History (`⌥V`):**
+  - Non-activating floating panel storing both **Text & Images**, with instant search and Pin support.
+  - **Multi-Paste:** Select multiple items to paste at once (text items are joined and pasted together; image/mixed selections are pasted sequentially).
+- **Lightweight & Low RAM:** Pure native Swift (SwiftUI + AppKit), built directly with `swiftc` (no Xcode required). Full-res images live on disk (`~/Library/Application Support/PinShot/`), keeping only small thumbnails in RAM.
+- **Customizable Shortcuts, VI/EN Localization & Launch at Login.**
+
+### Installation & First-Time Setup
+
+1. **Install the app:**
+   - Download `PinShot-vX.Y.Z.dmg` from [Releases](https://github.com/mquand/PinShot/releases) and drag **PinShot.app** into **Applications**.
+   - PinShot is **ad-hoc signed** (not notarized). On first launch, if macOS blocks opening it, **right-click PinShot.app → Open**, or run:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/PinShot.app
+     ```
+
+2. **Grant the 2 required macOS permissions:**
+   - **Screen Recording** — *required so screenshots capture open application windows instead of only the desktop wallpaper:*
+     - Open **System Settings** → **Privacy & Security** → **Screen & System Audio Recording**.
+     - Enable **PinShot** (or click `+` and select `/Applications/PinShot.app`).
+   - **Accessibility** — *required for global hotkeys and automatic pasting (`Cmd + V`) into active apps:*
+     - Open **System Settings** → **Privacy & Security** → **Accessibility**.
+     - Enable **PinShot** (or click **Grant** in the Clipboard panel banner).
+   - **Quit and relaunch PinShot** after toggling these permissions.
+
+3. **Optional preferences:**
+   - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, and `⌥⇧F`.
+   - Enable **Launch at Login** to start PinShot automatically with macOS.
+
+---
+
+## Build from source (no Xcode required)
 
 ```bash
 bash scripts/build-app.sh
 ```
 
-Hoặc push tag `v*` lên GitHub để GitHub Actions (`macos-15`) tự động build `.zip` và `.dmg`.
+Or push a `v*` tag to trigger GitHub Actions (`macos-15`) to build `.zip` and `.dmg` releases automatically.
