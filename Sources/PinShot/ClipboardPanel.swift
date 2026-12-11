@@ -95,10 +95,10 @@ struct ClipboardPanelView: View {
     @State private var filter: PanelFilter = .all
     @State private var selectedIDs: [UUID] = []
     @FocusState private var focusedItemID: UUID?
-    @State private var isSearchFocused = false
+    @FocusState private var isSearchFocused: Bool
 
     private var filteredItems: [HistoryItem] {
-        var filtered = store.sortedItems.filter { item in
+        let filtered = store.sortedItems.filter { item in
             switch filter {
             case .all: break
             case .text: if item.type != .text { return false }

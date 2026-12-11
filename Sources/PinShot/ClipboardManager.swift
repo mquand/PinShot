@@ -42,20 +42,20 @@ final class ClipboardManager: ObservableObject {
                 guard let self else { break }
                 
                 // Adaptive interval based on activity
-                let interval = await self.checkInterval
+                let interval = self.checkInterval
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 guard !Task.isCancelled else { break }
                 
-                await self.checkPasteboard()
+                self.checkPasteboard()
                 
                 // Adjust interval based on idle time
-                let idle = await Date().timeIntervalSince(self.lastActivity)
+                let idle = Date().timeIntervalSince(self.lastActivity)
                 if idle > 120 {
-                    await self.updateInterval(2.0) // Slow down after 2min idle
+                    self.updateInterval(2.0)
                 } else if idle > 30 {
-                    await self.updateInterval(1.0) // Medium after 30s
+                    self.updateInterval(1.0)
                 } else {
-                    await self.updateInterval(0.3) // Fast when active
+                    self.updateInterval(0.3)
                 }
             }
         }
@@ -160,7 +160,7 @@ final class ClipboardManager: ObservableObject {
 
         Task {
             try? await Task.sleep(nanoseconds: 90_000_000)
-            for (index, item) in items.enumerated() {
+            for (_, item) in items.enumerated() {
                 writeItemToPasteboard(item)
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 Self.simulateCmdV()
