@@ -166,7 +166,8 @@ struct AnnotatorView: View {
     @State private var selectedColor: CodableColor = CodableColor.presets[0]
     @State private var lineWidth: CGFloat = 4
     @State private var shapes: [AnnotationShape] = []
-    @State private var redoStack: [AnnotationShape] = []
+    @State private var undoStack: [[AnnotationShape]] = []
+    @State private var redoStack: [[AnnotationShape]] = []
     @State private var activeShape: AnnotationShape?
     @State private var pendingTextPoint: CGPoint?
     @State private var textInput: String = ""
@@ -175,6 +176,9 @@ struct AnnotatorView: View {
     @State private var selectedShapeID: UUID?
     @State private var showLayerPanel = false
     @State private var saveToHistory = UserDefaults.standard.object(forKey: "annotatorSaveToHistory") as? Bool ?? true
+    @State private var movingShapeID: UUID?
+    @State private var moveBase: AnnotationShape?
+    @State private var moveUndoPushed = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -194,6 +198,14 @@ struct AnnotatorView: View {
                             Canvas { context, size in
                                 for shape in shapes + (activeShape.map { [$0] } ?? []) {
                                     drawShape(shape, in: &context, size: size)
+                                }
+                                if let sel = shapes.first(where: { $0.id == selectedShapeID }),
+                                   let bb = boundingRect(of: sel, in: size) {
+                                    let padded = bb.insetBy(dx: -4, dy: -4)
+                                    context.stroke(Path(padded), with: .color(.white),
+                                                   style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                                    context.stroke(Path(bb), with: .color(Color.accentColor),
+                                                   style: StrokeStyle(lineWidth: 1.5))
                                 }
                             }
                             .frame(width: fitted.width, height: fitted.height)
@@ -224,12 +236,12 @@ struct AnnotatorView: View {
                     shapes: $shapes,
                     selectedID: $selectedShapeID,
                     onDelete: { id in
+                        pushUndo()
                         shapes.removeAll { $0.id == id }
-                        redoStack.removeAll()
                     },
                     onReorder: { from, to in
+                        pushUndo()
                         shapes.move(fromOffsets: from, toOffset: to)
-                        redoStack.removeAll()
                     }
                 )
                 .frame(width: 220)
@@ -261,7 +273,38 @@ struct AnnotatorView: View {
     private func handleDragChanged(_ value: DragGesture.Value, in size: CGSize) {
         let s = normalize(value.startLocation, in: size)
         let e = normalize(value.location, in: size)
-        
+
+        // A shape is being moved: translate a snapshot of it by the drag delta.
+        if let base = moveBase, let id = movingShapeID {
+            if !moveUndoPushed {
+                pushUndo()
+                moveUndoPushed = true
+            }
+            let dx = e.x - s.x
+            let dy = e.y - s.y
+            var moved = base
+            moved.start.x += dx
+            moved.start.y += dy
+            moved.end.x += dx
+            moved.end.y += dy
+            moved.points = base.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
+            if let idx = shapes.firstIndex(where: { $0.id == id }) {
+                shapes[idx] = moved
+            }
+            return
+        }
+
+        // Starting a drag on an existing shape selects and moves it instead
+        // of drawing a new one.
+        if activeShape == nil,
+           let hit = hitTest(value.startLocation, in: size),
+           let original = shapes.first(where: { $0.id == hit }) {
+            moveBase = original
+            movingShapeID = hit
+            selectedShapeID = hit
+            return
+        }
+
         if selectedTool == .text || selectedTool == .numbering {
             return
         }
@@ -293,6 +336,13 @@ struct AnnotatorView: View {
     }
     
     private func handleDragEnded(_ value: DragGesture.Value, in size: CGSize) {
+        if movingShapeID != nil {
+            movingShapeID = nil
+            moveBase = nil
+            moveUndoPushed = false
+            return
+        }
+
         if selectedTool == .text {
             pendingTextPoint = normalize(value.location, in: size)
             textInput = ""
@@ -301,6 +351,7 @@ struct AnnotatorView: View {
         
         if selectedTool == .numbering {
             let pt = normalize(value.location, in: size)
+            pushUndo()
             shapes.append(AnnotationShape(
                 tool: .numbering,
                 points: [],
@@ -312,7 +363,6 @@ struct AnnotatorView: View {
                 numberValue: currentNumber
             ))
             currentNumber += 1
-            redoStack.removeAll()
             activeShape = nil
             return
         }
@@ -320,15 +370,15 @@ struct AnnotatorView: View {
         if let finished = activeShape {
             if selectedTool == .freehand || selectedTool == .highlighter {
                 if finished.points.count > 2 {
+                    pushUndo()
                     shapes.append(finished)
-                    redoStack.removeAll()
                 }
             } else {
                 let dx = abs(finished.end.x - finished.start.x)
                 let dy = abs(finished.end.y - finished.start.y)
                 if dx > 0.005 || dy > 0.005 {
+                    pushUndo()
                     shapes.append(finished)
-                    redoStack.removeAll()
                 }
             }
         }
@@ -385,19 +435,15 @@ struct AnnotatorView: View {
             Divider().frame(height: 20)
 
             Button {
-                if let last = shapes.popLast() {
-                    redoStack.append(last)
-                }
+                undo()
             } label: {
                 Image(systemName: "arrow.uturn.backward")
             }
-            .disabled(shapes.isEmpty)
+            .disabled(undoStack.isEmpty)
             .help(L("annotator.undo"))
 
             Button {
-                if let next = redoStack.popLast() {
-                    shapes.append(next)
-                }
+                redo()
             } label: {
                 Image(systemName: "arrow.uturn.forward")
             }
@@ -450,6 +496,7 @@ struct AnnotatorView: View {
         guard let pt = pendingTextPoint else { return }
         let trimmed = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
+            pushUndo()
             shapes.append(AnnotationShape(
                 tool: .text,
                 start: pt,
@@ -458,7 +505,6 @@ struct AnnotatorView: View {
                 lineWidth: lineWidth,
                 text: trimmed
             ))
-            redoStack.removeAll()
         }
         pendingTextPoint = nil
     }
@@ -476,6 +522,95 @@ struct AnnotatorView: View {
             x: min(1, max(0, pt.x / max(1, size.width))),
             y: min(1, max(0, pt.y / max(1, size.height)))
         )
+    }
+
+    // MARK: - Undo / Redo (snapshot history)
+
+    /// Every mutating action (draw, move, delete, reorder, text) pushes the
+    /// pre-change shapes array so undo/redo is strictly chronological.
+    private func pushUndo() {
+        undoStack.append(shapes)
+        if undoStack.count > 50 { undoStack.removeFirst() }
+        redoStack.removeAll()
+    }
+
+    private func undo() {
+        guard let prev = undoStack.popLast() else { return }
+        redoStack.append(shapes)
+        shapes = prev
+    }
+
+    private func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(shapes)
+        shapes = next
+    }
+
+    // MARK: - Shape selection & moving
+
+    private func toCanvasPoint(_ norm: CGPoint, in size: CGSize) -> CGPoint {
+        CGPoint(x: norm.x * size.width, y: norm.y * size.height)
+    }
+
+    private func rectOf(_ shape: AnnotationShape, in size: CGSize) -> CGRect {
+        let p1 = toCanvasPoint(shape.start, in: size)
+        let p2 = toCanvasPoint(shape.end, in: size)
+        return CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                      width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+    }
+
+    private func boundingRect(of shape: AnnotationShape, in size: CGSize) -> CGRect? {
+        var xs = [shape.start.x, shape.end.x]
+        var ys = [shape.start.y, shape.end.y]
+        for p in shape.points { xs.append(p.x); ys.append(p.y) }
+        guard let minX = xs.min(), let maxX = xs.max(),
+              let minY = ys.min(), let maxY = ys.max() else { return nil }
+        // Pad so point-like shapes (text, numbering) still get a visible frame.
+        let pad: CGFloat = 0.015
+        return CGRect(x: (minX - pad) * size.width,
+                      y: (minY - pad) * size.height,
+                      width: (maxX - minX + 2 * pad) * size.width,
+                      height: (maxY - minY + 2 * pad) * size.height)
+    }
+
+    /// Topmost shape under the point, or nil. Used to grab shapes for moving.
+    private func hitTest(_ point: CGPoint, in size: CGSize) -> UUID? {
+        let threshold: CGFloat = 12
+        for shape in shapes.reversed() {
+            switch shape.tool {
+            case .rect, .circle, .pixelate:
+                if rectOf(shape, in: size).insetBy(dx: -threshold, dy: -threshold).contains(point) {
+                    return shape.id
+                }
+            case .line, .arrow:
+                let p1 = toCanvasPoint(shape.start, in: size)
+                let p2 = toCanvasPoint(shape.end, in: size)
+                if distanceToSegment(point, p1, p2) <= threshold { return shape.id }
+            case .freehand, .highlighter:
+                let pts = shape.points.map { toCanvasPoint($0, in: size) }
+                if pts.count >= 2 {
+                    for i in 0..<(pts.count - 1)
+                    where distanceToSegment(point, pts[i], pts[i + 1]) <= threshold {
+                        return shape.id
+                    }
+                } else if let first = pts.first,
+                          hypot(point.x - first.x, point.y - first.y) <= threshold {
+                    return shape.id
+                }
+            case .text, .numbering:
+                let c = toCanvasPoint(shape.start, in: size)
+                if hypot(point.x - c.x, point.y - c.y) <= 30 { return shape.id }
+            }
+        }
+        return nil
+    }
+
+    private func distanceToSegment(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let lenSq = dx * dx + dy * dy
+        guard lenSq > 0 else { return hypot(p.x - a.x, p.y - a.y) }
+        let t = min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq))
+        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 
     private func drawShape(_ shape: AnnotationShape, in context: inout GraphicsContext, size: CGSize) {
