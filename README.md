@@ -22,7 +22,7 @@
 - **Chụp màn hình 1 nút (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
 - **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, thêm chữ, làm mờ che thông tin nhạy cảm (`CIPixellate`), Undo/Redo, bấm **Copy & Xong** để copy và cập nhật đè vào lịch sử.
 - **Lịch sử Clipboard kiểu `Win + V` (`⌥V`):**
-  - Floating popup nổi không cướp focus, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
+  - Floating popup nổi trên cùng, không kích hoạt app PinShot, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
   - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
 - **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa (`~/Library/Application Support/PinShot/`) và chỉ cache thumbnail nhỏ trong RAM.
 - **Tùy chỉnh phím tắt, Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
@@ -40,7 +40,7 @@
    - **Quyền Ghi màn hình (Screen Recording)** — *để chụp được các cửa sổ app đang mở thay vì chỉ thấy hình nền:*
      - Mở **System Settings** (Cài đặt hệ thống) → **Privacy & Security** (Quyền riêng tư & Bảo mật) → **Screen & System Audio Recording**.
      - Bật công tắc cho **PinShot** (nếu chưa có, bấm `+` và chọn `/Applications/PinShot.app`).
-   - **Quyền Trợ năng (Accessibility)** — *để dùng phím tắt toàn cục và tự động dán (`Cmd + V`) vào app khác:*
+   - **Quyền Trợ năng (Accessibility)** — *để tự động dán (`Cmd + V`) vào app khác (phím tắt toàn cục không cần quyền này):*
      - Mở **System Settings** → **Privacy & Security** → **Accessibility**.
      - Bật công tắc cho **PinShot** (hoặc bấm nút **Cấp quyền** ngay trên popup Clipboard).
    - Sau khi bật quyền, **thoát PinShot và mở lại** để macOS áp dụng quyền mới.
@@ -75,7 +75,7 @@
    - **Screen Recording** — *required so screenshots capture open application windows instead of only the desktop wallpaper:*
      - Open **System Settings** → **Privacy & Security** → **Screen & System Audio Recording**.
      - Enable **PinShot** (or click `+` and select `/Applications/PinShot.app`).
-   - **Accessibility** — *required for global hotkeys and automatic pasting (`Cmd + V`) into active apps:*
+   - **Accessibility** — *required for automatic pasting (`Cmd + V`) into active apps (global hotkeys do not need it):*
      - Open **System Settings** → **Privacy & Security** → **Accessibility**.
      - Enable **PinShot** (or click **Grant** in the Clipboard panel banner).
    - **Quit and relaunch PinShot** after toggling these permissions.

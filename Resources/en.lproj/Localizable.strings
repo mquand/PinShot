@@ -25,12 +25,14 @@
 "panel.filter.all" = "All";
 "panel.filter.text" = "Text";
 "panel.filter.image" = "Images";
+"panel.filter.files" = "Files";
 "panel.accessibility_hint" = "Grant Accessibility to auto-paste.";
 "panel.grant" = "Grant";
 "panel.empty" = "No matching items.";
 "panel.clear_selection" = "Clear selection";
 "panel.paste_selected" = "Paste %d items";
 "panel.pinned" = "Pinned";
+"panel.paste_needs_accessibility" = "Grant Accessibility access to paste multiple items at once.";
 "panel.edit_image" = "Annotate image";
 
 "annotator.window_title" = "PinShot Editor";
@@ -50,6 +52,16 @@
 "annotator.copy_done" = "Copy & Done";
 "annotator.text_prompt" = "Add Text";
 "annotator.text_placeholder" = "Enter annotation…";
+"annotator.layers" = "Layers";
+"annotator.layers.empty" = "No layers";
+"annotator.number" = "Number %d";
+
+"preview.title" = "Screenshot saved";
+"preview.hint" = "Copied to clipboard";
+"preview.annotate" = "Annotate";
+
+"menu.accessibility_warning" = "Accessibility needed to auto-paste";
+"menu.max_items" = "Keep up to";
 
 "common.cancel" = "Cancel";
 "common.add" = "Add";
@@ -62,4 +74,5 @@
 "updater.checking" = "Checking for updates…";
 "updater.up_to_date" = "You're on the latest version.";
 "updater.available" = "Version %@ is available on GitHub.";
+"updater.download" = "Download update";
 "updater.error" = "Could not check for updates.";

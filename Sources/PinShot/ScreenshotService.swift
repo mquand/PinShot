@@ -7,7 +7,7 @@ enum ScreenshotError: LocalizedError {
     case captureFailed
     case captureEmpty
     case saveFailed(Error)
-    
+
     var errorDescription: String? {
         switch self {
         case .noPermission:
@@ -24,18 +24,21 @@ enum ScreenshotError: LocalizedError {
 
 @MainActor
 final class ScreenshotService: ObservableObject {
-    @AppStorage("autoOpenAnnotator") var autoOpenAnnotator = true
     @Published var isCapturing = false
     @Published var lastError: ScreenshotError?
-    @Published var lastScreenshot: (image: NSImage, item: HistoryItem, timestamp: Date)?
 
     private let store: HistoryStore
     private let clipboard: ClipboardManager
     var onOpenAnnotator: ((HistoryItem) -> Void)?
+    var onShowPreview: ((NSImage, HistoryItem) -> Void)?
 
     init(store: HistoryStore, clipboard: ClipboardManager) {
         self.store = store
         self.clipboard = clipboard
+    }
+
+    private var shouldOpenAnnotator: Bool {
+        UserDefaults.standard.object(forKey: "autoOpenAnnotator") as? Bool ?? true
     }
 
     func captureInteractive(fullscreen: Bool = false) {
@@ -54,66 +57,46 @@ final class ScreenshotService: ObservableObject {
             do {
                 try process.run()
                 process.waitUntilExit()
-                
-                guard process.terminationStatus == 0 else {
-                    DispatchQueue.main.async {
-                        self?.isCapturing = false
-                        self?.lastError = .captureFailed
-                    }
-                    try? FileManager.default.removeItem(at: tempURL)
-                    return
-                }
-                
-                let data = try Data(contentsOf: tempURL)
-                try FileManager.default.removeItem(at: tempURL)
-                
-                guard !data.isEmpty else {
-                    DispatchQueue.main.async {
-                        self?.isCapturing = false
-                        self?.lastError = .captureEmpty
-                    }
-                    return
-                }
-
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.isCapturing = false
-                    
-                    guard let item = self.store.addImageData(data, isScreenshot: true),
-                          let image = NSImage(data: data) else {
-                        self.lastError = .captureFailed
-                        return
-                    }
-                    
-                    self.clipboard.copyImageDataSuppressingHistory(data)
-                    
-                    // Show preview
-                    self.lastScreenshot = (image, item, Date())
-                    
-                    // Auto-hide preview after 5s if not interacted with
-                    Task {
-                        try? await Task.sleep(nanoseconds: 5_000_000_000)
-                        if let last = self.lastScreenshot, 
-                           Date().timeIntervalSince(last.timestamp) >= 5 {
-                            self.lastScreenshot = nil
-                        }
-                    }
-                    
-                    if self.autoOpenAnnotator {
-                        self.onOpenAnnotator?(item)
-                    }
-                }
             } catch {
                 DispatchQueue.main.async {
                     self?.isCapturing = false
                     self?.lastError = .saveFailed(error)
                 }
-                try? FileManager.default.removeItem(at: tempURL)
+                return
+            }
+
+            let data = try? Data(contentsOf: tempURL)
+            try? FileManager.default.removeItem(at: tempURL)
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isCapturing = false
+
+                // The user pressed Esc or cancelled the selection: no file is
+                // produced and we should not report an error.
+                guard process.terminationStatus == 0 else { return }
+                guard let data, !data.isEmpty else {
+                    self.lastError = .captureEmpty
+                    return
+                }
+                guard let image = NSImage(data: data),
+                      let item = self.store.addImageData(data, isScreenshot: true) else {
+                    self.lastError = .captureFailed
+                    return
+                }
+
+                self.clipboard.copyImageData(data)
+
+                if self.shouldOpenAnnotator {
+                    self.onOpenAnnotator?(item)
+                } else {
+                    self.onShowPreview?(image, item)
+                }
             }
         }
     }
-    
-    func dismissPreview() {
-        lastScreenshot = nil
+
+    func clearError() {
+        lastError = nil
     }
 }

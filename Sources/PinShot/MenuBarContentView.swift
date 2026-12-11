@@ -1,3 +1,4 @@
+import AppKit
 import ServiceManagement
 import SwiftUI
 
@@ -13,6 +14,7 @@ struct MenuBarContentView: View {
 
     @AppStorage("appLanguage") private var appLanguage = "system"
     @AppStorage("autoOpenAnnotator") private var autoOpenAnnotator = true
+    @AppStorage("maxHistoryItems") private var maxHistoryItems = 100
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -54,6 +56,42 @@ struct MenuBarContentView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+
+            if !ClipboardManager.hasAccessibilityPermission() {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.yellow)
+                    Text(L("menu.accessibility_warning"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("panel.grant")) {
+                        ClipboardManager.requestAccessibilityPermission()
+                    }
+                    .controlSize(.mini)
+                }
+            }
+
+            if let error = screenshot.lastError {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.octagon.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Text(error.localizedDescription)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button {
+                        screenshot.clearError()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
 
             Divider()
 
@@ -164,6 +202,24 @@ struct MenuBarContentView: View {
                 }
 
             HStack {
+                Text(L("menu.max_items"))
+                    .font(.caption)
+                Spacer()
+                Picker("", selection: $maxHistoryItems) {
+                    Text("50").tag(50)
+                    Text("100").tag(100)
+                    Text("200").tag(200)
+                    Text("500").tag(500)
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 80)
+            }
+            .onChange(of: maxHistoryItems) { _ in
+                store.applyHistoryLimit()
+            }
+
+            HStack {
                 Text(L("menu.language"))
                     .font(.caption)
                 Spacer()
@@ -200,6 +256,15 @@ struct MenuBarContentView: View {
                 Text(msg)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+            }
+
+            if let url = updater.latestReleaseURL {
+                Button(L("updater.download")) {
+                    NSWorkspace.shared.open(url)
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(.blue)
             }
         }
         .padding(12)

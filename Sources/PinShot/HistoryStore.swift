@@ -22,6 +22,12 @@ struct HistoryItem: Identifiable, Codable, Equatable {
     var isPinned: Bool
     var isScreenshot: Bool
 
+    private static let timeFormatter: DateFormatter = {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm:ss"
+        return fmt
+    }()
+
     var singleLinePreview: String {
         switch type {
         case .text:
@@ -32,10 +38,8 @@ struct HistoryItem: Identifiable, Codable, Equatable {
             }
             return collapsed
         case .image:
-            let fmt = DateFormatter()
-            fmt.dateFormat = "HH:mm:ss"
             let prefix = isScreenshot ? L("history.screenshot_prefix") : L("history.image_prefix")
-            return "\(prefix) · \(fmt.string(from: createdAt))"
+            return "\(prefix) · \(Self.timeFormatter.string(from: createdAt))"
         case .fileURLs:
             if let urls = fileURLs {
                 let names = urls.map { $0.lastPathComponent }.joined(separator: ", ")
@@ -49,8 +53,16 @@ struct HistoryItem: Identifiable, Codable, Equatable {
 @MainActor
 final class HistoryStore: ObservableObject {
     @Published private(set) var items: [HistoryItem] = []
-    @AppStorage("maxHistoryItems") var maxItems: Int = 100
-    @AppStorage("imageCompressionQuality") var compressionQuality: Double = 0.85
+
+    private var maxItems: Int {
+        let value = UserDefaults.standard.integer(forKey: "maxHistoryItems")
+        return value > 0 ? value : 100
+    }
+
+    private var compressionQuality: Double {
+        let value = UserDefaults.standard.double(forKey: "imageCompressionQuality")
+        return value > 0 ? value : 0.85
+    }
 
     private let appSupportDir: URL
     private let imagesDir: URL
@@ -76,14 +88,19 @@ final class HistoryStore: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        let hash = sha256Hex(Data(text.utf8))
-        if let first = items.first, first.type == .text, first.contentHash == hash {
-            return
-        }
+        // Hash the trimmed value so "  foo" and "foo" are treated as the same entry.
+        let hash = sha256Hex(Data(trimmed.utf8))
 
-        // Move duplicate unpinned item to top
-        if let existingIdx = items.firstIndex(where: { $0.type == .text && $0.contentHash == hash && !$0.isPinned }) {
-            let existing = items.remove(at: existingIdx)
+        // A pinned copy is kept as-is; do not create a duplicate unpinned entry.
+        if let existingIdx = items.firstIndex(where: { $0.type == .text && $0.contentHash == hash }) {
+            let existing = items[existingIdx]
+            if existing.isPinned { return }
+            if existingIdx == 0,
+               existing.richTextData == rtfData,
+               existing.htmlText == htmlText {
+                return
+            }
+            items.remove(at: existingIdx)
             let refreshed = HistoryItem(
                 id: existing.id,
                 type: .text,
@@ -123,8 +140,26 @@ final class HistoryStore: ObservableObject {
     func addFileURLs(_ urls: [URL]) {
         let paths = urls.map { $0.path }.joined(separator: "\n")
         let hash = sha256Hex(Data(paths.utf8))
-        
-        if let first = items.first, first.type == .fileURLs, first.contentHash == hash {
+
+        if let existingIdx = items.firstIndex(where: { $0.type == .fileURLs && $0.contentHash == hash }) {
+            let existing = items[existingIdx]
+            if existing.isPinned { return }
+            items.remove(at: existingIdx)
+            let refreshed = HistoryItem(
+                id: existing.id,
+                type: .fileURLs,
+                text: nil,
+                richTextData: nil,
+                htmlText: nil,
+                imageFilename: nil,
+                fileURLs: urls,
+                contentHash: hash,
+                createdAt: Date(),
+                isPinned: false,
+                isScreenshot: false
+            )
+            items.insert(refreshed, at: 0)
+            saveToDisk()
             return
         }
 
@@ -149,8 +184,28 @@ final class HistoryStore: ObservableObject {
     @discardableResult
     func addImageData(_ pngData: Data, isScreenshot: Bool) -> HistoryItem? {
         let hash = sha256Hex(pngData)
-        if let first = items.first, first.type == .image, first.contentHash == hash {
-            return first
+        if let existingIdx = items.firstIndex(where: { $0.type == .image && $0.contentHash == hash }) {
+            let existing = items[existingIdx]
+            if existing.isPinned || existingIdx == 0 {
+                return existing
+            }
+            items.remove(at: existingIdx)
+            let refreshed = HistoryItem(
+                id: existing.id,
+                type: .image,
+                text: nil,
+                richTextData: nil,
+                htmlText: nil,
+                imageFilename: existing.imageFilename,
+                fileURLs: nil,
+                contentHash: hash,
+                createdAt: Date(),
+                isPinned: false,
+                isScreenshot: existing.isScreenshot || isScreenshot
+            )
+            items.insert(refreshed, at: 0)
+            saveToDisk()
+            return refreshed
         }
 
         let id = UUID()
@@ -246,6 +301,11 @@ final class HistoryStore: ObservableObject {
         let nsThumb = NSImage(cgImage: cgThumb, size: NSSize(width: cgThumb.width / 2, height: cgThumb.height / 2))
         thumbCache.setObject(nsThumb, forKey: key)
         return nsThumb
+    }
+
+    func applyHistoryLimit() {
+        pruneIfNeeded()
+        saveToDisk()
     }
 
     func togglePin(id: UUID) {

@@ -56,21 +56,35 @@ struct KeyShortcut: Codable, Equatable {
 @MainActor
 final class HotkeyManager: ObservableObject {
     @Published var clipboardShortcut: KeyShortcut {
-        didSet { save(clipboardShortcut, key: "hotkey.clipboard") }
+        didSet {
+            save(clipboardShortcut, key: "hotkey.clipboard")
+            if didStart { registerHotKeys() }
+        }
     }
     @Published var screenshotShortcut: KeyShortcut {
-        didSet { save(screenshotShortcut, key: "hotkey.screenshot") }
+        didSet {
+            save(screenshotShortcut, key: "hotkey.screenshot")
+            if didStart { registerHotKeys() }
+        }
     }
     @Published var fullscreenShortcut: KeyShortcut {
-        didSet { save(fullscreenShortcut, key: "hotkey.fullscreen") }
+        didSet {
+            save(fullscreenShortcut, key: "hotkey.fullscreen")
+            if didStart { registerHotKeys() }
+        }
     }
 
     var isRecording = false
 
-    private var globalMonitor: Any?
+    private var hotKeyRefs: [EventHotKeyRef] = []
+    private var eventHandler: EventHandlerRef?
+    private var didStart = false
     private var onClipboard: (() -> Void)?
     private var onScreenshot: (() -> Void)?
     private var onFullscreen: (() -> Void)?
+
+    // 'PNSH'
+    private static let signature: OSType = 0x504E5348
 
     init() {
         clipboardShortcut = Self.load(key: "hotkey.clipboard") ?? .defaultClipboard
@@ -87,12 +101,43 @@ final class HotkeyManager: ObservableObject {
         self.onScreenshot = onScreenshot
         self.onFullscreen = onFullscreen
 
-        guard globalMonitor == nil else { return }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            Task { @MainActor in
-                self?.handle(event)
-            }
-        }
+        guard !didStart else { return }
+        didStart = true
+
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, userData in
+                guard let event, let userData else { return noErr }
+                var hotKeyID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hotKeyID
+                )
+                guard status == noErr else { return noErr }
+                let id = hotKeyID.id
+                Task { @MainActor in
+                    Unmanaged<HotkeyManager>.fromOpaque(userData)
+                        .takeUnretainedValue()
+                        .fire(id: id)
+                }
+                return noErr
+            },
+            1,
+            &eventType,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &eventHandler
+        )
+
+        registerHotKeys()
     }
 
     func resetDefaults() {
@@ -101,16 +146,56 @@ final class HotkeyManager: ObservableObject {
         fullscreenShortcut = .defaultFullscreen
     }
 
-    private func handle(_ event: NSEvent) {
+    func fire(id: UInt32) {
         guard !isRecording else { return }
-        let mods = event.modifierFlags.intersection([.control, .option, .shift, .command])
-        if event.keyCode == clipboardShortcut.keyCode && mods == clipboardShortcut.modifiers {
-            onClipboard?()
-        } else if event.keyCode == screenshotShortcut.keyCode && mods == screenshotShortcut.modifiers {
-            onScreenshot?()
-        } else if event.keyCode == fullscreenShortcut.keyCode && mods == fullscreenShortcut.modifiers {
-            onFullscreen?()
+        switch id {
+        case 1: onClipboard?()
+        case 2: onScreenshot?()
+        case 3: onFullscreen?()
+        default: break
         }
+    }
+
+    private func registerHotKeys() {
+        unregisterHotKeys()
+
+        let shortcuts: [(UInt32, KeyShortcut)] = [
+            (1, clipboardShortcut),
+            (2, screenshotShortcut),
+            (3, fullscreenShortcut)
+        ]
+
+        for (id, shortcut) in shortcuts {
+            var ref: EventHotKeyRef?
+            let hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
+            let status = RegisterEventHotKey(
+                UInt32(shortcut.keyCode),
+                Self.carbonModifiers(shortcut.modifiers),
+                hotKeyID,
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if status == noErr, let ref {
+                hotKeyRefs.append(ref)
+            }
+        }
+    }
+
+    private func unregisterHotKeys() {
+        for ref in hotKeyRefs {
+            UnregisterEventHotKey(ref)
+        }
+        hotKeyRefs.removeAll()
+    }
+
+    private static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {
+        var carbon: UInt32 = 0
+        if flags.contains(.command) { carbon |= UInt32(cmdKey) }
+        if flags.contains(.option)  { carbon |= UInt32(optionKey) }
+        if flags.contains(.control) { carbon |= UInt32(controlKey) }
+        if flags.contains(.shift)   { carbon |= UInt32(shiftKey) }
+        return carbon
     }
 
     private func save(_ shortcut: KeyShortcut, key: String) {

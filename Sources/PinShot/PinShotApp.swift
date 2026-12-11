@@ -5,19 +5,56 @@ struct PinShotApp: App {
     @StateObject private var store: HistoryStore
     @StateObject private var clipboard: ClipboardManager
     @StateObject private var screenshot: ScreenshotService
-    @StateObject private var updater = AppUpdater()
-    @StateObject private var hotkeys = HotkeyManager()
+    @StateObject private var updater: AppUpdater
+    @StateObject private var hotkeys: HotkeyManager
 
     private let panelController = ClipboardPanelController()
     private let annotatorController = AnnotatorWindowController()
+    private let previewController = ScreenshotPreviewController()
 
     init() {
         let historyStore = HistoryStore()
         let clipboardMgr = ClipboardManager(store: historyStore)
         let screenshotSvc = ScreenshotService(store: historyStore, clipboard: clipboardMgr)
+        let hotkeyMgr = HotkeyManager()
+
         _store = StateObject(wrappedValue: historyStore)
         _clipboard = StateObject(wrappedValue: clipboardMgr)
         _screenshot = StateObject(wrappedValue: screenshotSvc)
+        _updater = StateObject(wrappedValue: AppUpdater())
+        _hotkeys = StateObject(wrappedValue: hotkeyMgr)
+
+        // Start background services immediately instead of waiting for the
+        // menu bar window to appear, otherwise hotkeys and clipboard
+        // monitoring only work after the user opens the menu once.
+        let annotator = annotatorController
+        let panel = panelController
+        let preview = previewController
+
+        clipboardMgr.startMonitoring()
+
+        screenshotSvc.onOpenAnnotator = { item in
+            annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
+        }
+        screenshotSvc.onShowPreview = { image, item in
+            preview.show(image: image) {
+                annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
+            }
+        }
+
+        hotkeyMgr.start(
+            onClipboard: {
+                panel.toggle(store: historyStore, clipboard: clipboardMgr) { item in
+                    annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
+                }
+            },
+            onScreenshot: {
+                screenshotSvc.captureInteractive(fullscreen: false)
+            },
+            onFullscreen: {
+                screenshotSvc.captureInteractive(fullscreen: true)
+            }
+        )
     }
 
     var body: some Scene {
@@ -37,37 +74,9 @@ struct PinShotApp: App {
             .environmentObject(screenshot)
             .environmentObject(updater)
             .environmentObject(hotkeys)
-            .onAppear {
-                bootstrapServices()
-            }
         } label: {
             Image(systemName: "camera.viewfinder")
         }
         .menuBarExtraStyle(.window)
-    }
-
-    private func bootstrapServices() {
-        struct Holder { static var started = false }
-        guard !Holder.started else { return }
-        Holder.started = true
-
-        clipboard.startMonitoring()
-        screenshot.onOpenAnnotator = { item in
-            annotatorController.open(item: item, store: store, clipboard: clipboard)
-        }
-
-        hotkeys.start(
-            onClipboard: {
-                panelController.toggle(store: store, clipboard: clipboard) { item in
-                    annotatorController.open(item: item, store: store, clipboard: clipboard)
-                }
-            },
-            onScreenshot: {
-                screenshot.captureInteractive(fullscreen: false)
-            },
-            onFullscreen: {
-                screenshot.captureInteractive(fullscreen: true)
-            }
-        )
     }
 }

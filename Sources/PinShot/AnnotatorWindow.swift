@@ -77,6 +77,7 @@ struct CodableColor: Equatable {
 @MainActor
 final class AnnotatorWindowController {
     private var windows: [UUID: NSWindow] = [:]
+    private var observers: [UUID: NSObjectProtocol] = [:]
 
     func open(item: HistoryItem, store: HistoryStore, clipboard: ClipboardManager) {
         if let existing = windows[item.id] {
@@ -101,8 +102,9 @@ final class AnnotatorWindowController {
             clipboard: clipboard,
             initialSize: CGSize(width: winW, height: winH),
             onClose: { [weak self] in
+                // Closing posts willCloseNotification, which cleans up the
+                // stored window and observer.
                 self?.windows[item.id]?.close()
-                self?.windows.removeValue(forKey: item.id)
             }
         )
 
@@ -126,6 +128,24 @@ final class AnnotatorWindowController {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         windows[item.id] = window
+
+        let token = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.cleanup(itemID: item.id)
+            }
+        }
+        observers[item.id] = token
+    }
+
+    func cleanup(itemID: UUID) {
+        if let token = observers.removeValue(forKey: itemID) {
+            NotificationCenter.default.removeObserver(token)
+        }
+        windows.removeValue(forKey: itemID)
     }
 }
 
@@ -378,7 +398,7 @@ struct AnnotatorView: View {
             }
             .buttonStyle(.bordered)
             .tint(showLayerPanel ? .accentColor : .secondary)
-            .help("Layers")
+            .help(L("annotator.layers"))
 
             Spacer()
 
@@ -681,7 +701,7 @@ struct AnnotatorView: View {
         if !shapes.isEmpty {
             store.updateImage(id: item.id, pngData: pngData)
         }
-        clipboard.copyImageDataSuppressingHistory(pngData)
+        clipboard.copyImageData(pngData)
         copiedToast = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             onClose()
@@ -709,7 +729,7 @@ struct LayerPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Layers")
+                Text(L("annotator.layers"))
                     .font(.headline)
                 Spacer()
                 Text("\(shapes.count)")
@@ -727,7 +747,7 @@ struct LayerPanel: View {
                     Image(systemName: "square.stack.3d.up.slash")
                         .font(.title)
                         .foregroundStyle(.tertiary)
-                    Text("No layers")
+                    Text(L("annotator.layers.empty"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -751,7 +771,7 @@ struct LayerPanel: View {
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     } else if shape.tool == .numbering {
-                                        Text("Number \(shape.numberValue)")
+                                        Text(String(format: L("annotator.number"), shape.numberValue))
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }

@@ -16,9 +16,9 @@ final class ClipboardManager: ObservableObject {
     private let store: HistoryStore
     private var monitorTask: Task<Void, Never>?
     private var lastChangeCount: Int = NSPasteboard.general.changeCount
-    private var suppressedChangeCount: Int?
-    private var lastActivity = Date()
-    private var checkInterval: TimeInterval = 0.3
+
+    /// User-facing hint, e.g. when an action needs Accessibility permission.
+    @Published var notice: String?
 
     private let ignoredTypes: Set<String> = [
         "org.nspasteboard.TransientType",
@@ -36,33 +36,14 @@ final class ClipboardManager: ObservableObject {
     func startMonitoring() {
         guard monitorTask == nil else { return }
         lastChangeCount = NSPasteboard.general.changeCount
-        lastActivity = Date()
         monitorTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { break }
-                
-                // Adaptive interval based on activity
-                let interval = self.checkInterval
-                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                // 0.3s keeps copies responsive while remaining negligible for CPU.
+                try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { break }
-                
-                self.checkPasteboard()
-                
-                // Adjust interval based on idle time
-                let idle = Date().timeIntervalSince(self.lastActivity)
-                if idle > 120 {
-                    self.updateInterval(2.0)
-                } else if idle > 30 {
-                    self.updateInterval(1.0)
-                } else {
-                    self.updateInterval(0.3)
-                }
+                self?.checkPasteboard()
             }
         }
-    }
-    
-    private func updateInterval(_ newInterval: TimeInterval) {
-        checkInterval = newInterval
     }
 
     func stopMonitoring() {
@@ -70,15 +51,8 @@ final class ClipboardManager: ObservableObject {
         monitorTask = nil
     }
 
-    func suppressNextChange() {
-        suppressedChangeCount = NSPasteboard.general.changeCount + 1
-    }
-
-    func writeItemToPasteboard(_ item: HistoryItem, suppressHistory: Bool = true) {
+    func writeItemToPasteboard(_ item: HistoryItem) {
         let pb = NSPasteboard.general
-        if suppressHistory {
-            suppressedChangeCount = pb.changeCount + 1
-        }
         pb.clearContents()
         switch item.type {
         case .text:
@@ -103,9 +77,8 @@ final class ClipboardManager: ObservableObject {
         lastChangeCount = pb.changeCount
     }
 
-    func copyImageDataSuppressingHistory(_ pngData: Data) {
+    func copyImageData(_ pngData: Data) {
         let pb = NSPasteboard.general
-        suppressedChangeCount = pb.changeCount + 1
         pb.clearContents()
         if let img = NSImage(data: pngData) {
             pb.writeObjects([img])
@@ -120,7 +93,7 @@ final class ClipboardManager: ObservableObject {
         onBeforePaste?()
         if Self.hasAccessibilityPermission() {
             Task {
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                try? await Task.sleep(nanoseconds: 150_000_000)
                 Self.simulateCmdV()
             }
         }
@@ -137,14 +110,13 @@ final class ClipboardManager: ObservableObject {
         if allText {
             let joined = items.compactMap { $0.text }.joined(separator: separator)
             let pb = NSPasteboard.general
-            suppressedChangeCount = pb.changeCount + 1
             pb.clearContents()
             pb.setString(joined, forType: .string)
             lastChangeCount = pb.changeCount
             onBeforePaste?()
             if Self.hasAccessibilityPermission() {
                 Task {
-                    try? await Task.sleep(nanoseconds: 80_000_000)
+                    try? await Task.sleep(nanoseconds: 150_000_000)
                     Self.simulateCmdV()
                 }
             }
@@ -152,11 +124,12 @@ final class ClipboardManager: ObservableObject {
         }
 
         // Mixed or multi-image: sequential paste with retry
-        onBeforePaste?()
         guard Self.hasAccessibilityPermission() else {
-            writeItemToPasteboard(items[0])
+            notice = L("panel.paste_needs_accessibility")
             return
         }
+
+        onBeforePaste?()
 
         Task {
             try? await Task.sleep(nanoseconds: 90_000_000)
@@ -200,13 +173,6 @@ final class ClipboardManager: ObservableObject {
         let current = pb.changeCount
         guard current != lastChangeCount else { return }
         lastChangeCount = current
-        lastActivity = Date()
-
-        if let suppressed = suppressedChangeCount, current <= suppressed {
-            suppressedChangeCount = nil
-            return
-        }
-        suppressedChangeCount = nil
 
         if let types = pb.types {
             for t in types where ignoredTypes.contains(t.rawValue) {

@@ -1,10 +1,11 @@
-import CryptoKit
+import Combine
 import Foundation
 
 @MainActor
 final class AppUpdater: ObservableObject {
     @Published var statusMessage: String?
     @Published var isChecking = false
+    @Published var latestReleaseURL: URL?
 
     private let repo = "mquand/PinShot"
 
@@ -15,6 +16,7 @@ final class AppUpdater: ObservableObject {
     func checkForUpdates() async {
         guard !isChecking else { return }
         isChecking = true
+        latestReleaseURL = nil
         defer { isChecking = false }
         statusMessage = L("updater.checking")
 
@@ -30,10 +32,14 @@ final class AppUpdater: ObservableObject {
                 statusMessage = L("updater.up_to_date")
                 return
             }
+            if let htmlURL = json["html_url"] as? String {
+                latestReleaseURL = URL(string: htmlURL)
+            }
             let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
             if latest.compare(currentVersion, options: .numeric) == .orderedDescending {
                 statusMessage = String(format: L("updater.available"), latest)
             } else {
+                latestReleaseURL = nil
                 statusMessage = L("updater.up_to_date")
             }
         } catch {
