@@ -69,11 +69,19 @@ final class AnnotatorWindowController {
 
         guard let image = store.loadFullImage(for: item) else { return }
 
+        let imgSize = image.size
+        let maxW: CGFloat = 920
+        let maxH: CGFloat = 660
+        let scale = min(1.0, min(maxW / max(1, imgSize.width), maxH / max(1, imgSize.height)))
+        let winW = max(640, imgSize.width * scale + 32)
+        let winH = max(460, imgSize.height * scale + 110)
+
         let view = AnnotatorView(
             item: item,
             baseImage: image,
             store: store,
             clipboard: clipboard,
+            initialSize: CGSize(width: winW, height: winH),
             onClose: { [weak self] in
                 self?.windows[item.id]?.close()
                 self?.windows.removeValue(forKey: item.id)
@@ -81,12 +89,9 @@ final class AnnotatorWindowController {
         )
 
         let hosting = NSHostingController(rootView: view)
-        let imgSize = image.size
-        let maxW: CGFloat = 920
-        let maxH: CGFloat = 680
-        let scale = min(1.0, min(maxW / max(1, imgSize.width), maxH / max(1, imgSize.height)))
-        let winW = max(560, imgSize.width * scale + 32)
-        let winH = max(420, imgSize.height * scale + 110)
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = []
+        }
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
@@ -96,6 +101,8 @@ final class AnnotatorWindowController {
         )
         window.title = L("annotator.window_title")
         window.contentViewController = hosting
+        window.setContentSize(NSSize(width: winW, height: winH))
+        window.minSize = NSSize(width: 640, height: 460)
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -109,6 +116,7 @@ struct AnnotatorView: View {
     let baseImage: NSImage
     @ObservedObject var store: HistoryStore
     @ObservedObject var clipboard: ClipboardManager
+    let initialSize: CGSize
     let onClose: () -> Void
 
     @State private var selectedTool: AnnotationTool = .arrow
@@ -180,7 +188,9 @@ struct AnnotatorView: View {
                 }
                 .padding(16)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(minWidth: 640, idealWidth: initialSize.width, minHeight: 460, idealHeight: initialSize.height)
         .sheet(isPresented: Binding(
             get: { pendingTextPoint != nil },
             set: { if !$0 { pendingTextPoint = nil } }
@@ -264,11 +274,13 @@ struct AnnotatorView: View {
             Button(L("annotator.save_as")) {
                 saveAs()
             }
+            .fixedSize()
 
             Button(L("annotator.copy_done")) {
                 copyAndSaveInHistory()
             }
             .buttonStyle(.borderedProminent)
+            .fixedSize()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
