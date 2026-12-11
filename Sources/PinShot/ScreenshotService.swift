@@ -68,10 +68,22 @@ final class ScreenshotService: ObservableObject {
         isCapturing = true
         lastError = nil
 
+        // Hide PinShot's own windows (clipboard panel, settings, annotator,
+        // preview) so they don't get pulled into the capture. They are
+        // restored on the main queue once screencapture finishes.
+        let hiddenWindows = NSApp.windows.filter(\.isVisible)
+        for window in hiddenWindows {
+            window.orderOut(nil)
+        }
+
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("pinshot-\(UUID().uuidString).png")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Give the window server a beat to actually remove the windows
+            // before the screen contents are read.
+            Thread.sleep(forTimeInterval: 0.15)
+
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             process.arguments = fullscreen ? ["-x", tempURL.path] : ["-i", "-x", tempURL.path]
@@ -81,6 +93,9 @@ final class ScreenshotService: ObservableObject {
                 process.waitUntilExit()
             } catch {
                 DispatchQueue.main.async {
+                    for window in hiddenWindows {
+                        window.orderFront(nil)
+                    }
                     self?.isCapturing = false
                     self?.lastError = .saveFailed(error)
                 }
@@ -91,6 +106,9 @@ final class ScreenshotService: ObservableObject {
             try? FileManager.default.removeItem(at: tempURL)
 
             DispatchQueue.main.async {
+                for window in hiddenWindows {
+                    window.orderFront(nil)
+                }
                 guard let self else { return }
                 self.isCapturing = false
 

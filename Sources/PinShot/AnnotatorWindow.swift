@@ -364,33 +364,32 @@ struct AnnotatorView: View {
     }
 
     private var toolbar: some View {
-        // Horizontal scroll guarantees every control stays reachable when the
-        // window is narrow or the layer panel takes space on the right.
-        ScrollView(.horizontal, showsIndicators: false) {
-            toolbarContent
+        // Two rows: editing tools scroll horizontally when the window is
+        // narrow, while the action buttons always stay visible below.
+        VStack(spacing: 6) {
+            editingControls
+            actionBar
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
-    private var toolbarContent: some View {
-        HStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(AnnotationTool.allCases) { tool in
-                        Button {
-                            selectedTool = tool
-                        } label: {
-                            Image(systemName: tool.systemImage)
-                                .frame(width: 24, height: 22)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(selectedTool == tool ? .accentColor : .secondary)
-                        .help(L(tool.labelKey))
+    private var editingControls: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(AnnotationTool.allCases) { tool in
+                    Button {
+                        selectedTool = tool
+                    } label: {
+                        Image(systemName: tool.systemImage)
+                            .frame(width: 24, height: 22)
                     }
+                    .buttonStyle(.bordered)
+                    .tint(selectedTool == tool ? .accentColor : .secondary)
+                    .help(L(tool.labelKey))
                 }
-            }
-            .frame(maxWidth: 350)
 
-            Divider().frame(height: 20)
+                Divider().frame(height: 20)
 
             ForEach(Array(CodableColor.presets.enumerated()), id: \.offset) { _, color in
                 Circle()
@@ -445,13 +444,19 @@ struct AnnotatorView: View {
             .tint(showLayerPanel ? .accentColor : .secondary)
             .help(L("annotator.layers"))
 
-            Spacer()
+            }
+        }
+    }
 
+    private var actionBar: some View {
+        HStack {
             if copiedToast {
                 Text(L("annotator.copied"))
                     .font(.caption)
                     .foregroundStyle(.green)
             }
+
+            Spacer()
 
             Toggle(L("annotator.save_to_history"), isOn: $saveToHistory)
                 .toggleStyle(.checkbox)
@@ -470,8 +475,6 @@ struct AnnotatorView: View {
             .buttonStyle(.borderedProminent)
             .fixedSize()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
     }
 
     private func commitText() {
@@ -753,8 +756,10 @@ struct AnnotatorView: View {
             if !shapes.isEmpty {
                 store.updateImage(id: item.id, pngData: pngData)
             }
-        } else {
+        } else if item.isScreenshot {
             // Temporary capture: drop the screenshot from history entirely.
+            // Clipboard images are left untouched — unticking the box there
+            // only means "don't update this entry with my edits".
             store.delete(id: item.id)
         }
         clipboard.copyImageData(pngData)
