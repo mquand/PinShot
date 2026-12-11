@@ -208,12 +208,40 @@ struct ClipboardPanelView: View {
 
     private var headerView: some View {
         VStack(spacing: 8) {
-            HStack {
-                Image(systemName: "clipboard").foregroundStyle(.secondary)
-                Text(L("panel.title")).font(.headline)
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.accentColor, Color.accentColor.opacity(0.6)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 22, height: 22)
+                    .overlay(
+                        Image(systemName: "clipboard")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                    )
+
+                Text(L("panel.title"))
+                    .font(.system(size: 13, weight: .semibold))
+
+                Text("\(filteredItems.count)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(
+                        Capsule().fill(Color.primary.opacity(0.07))
+                    )
+
                 Spacer()
+
                 Button { onClose() } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.escape, modifiers: [])
@@ -233,6 +261,7 @@ struct ClipboardPanelView: View {
                 Text(L("panel.filter.files")).tag(PanelFilter.files)
             }
             .pickerStyle(.segmented)
+            .controlSize(.small)
         }
         .padding(12)
     }
@@ -445,6 +474,7 @@ private struct ClipboardItemRow: View {
     let onToggleSelect: () -> Void
     let onPaste: () -> Void
     let onAnnotate: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -458,6 +488,7 @@ private struct ClipboardItemRow: View {
         .background(rowBackground)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(focusBorder)
+        .onHover { isHovered = $0 }
     }
 
     @ViewBuilder
@@ -542,7 +573,8 @@ private struct ClipboardItemRow: View {
     private var rowBackground: some ShapeStyle {
         if isFocused  { return AnyShapeStyle(Color.accentColor.opacity(0.15)) }
         if isSelected { return AnyShapeStyle(Color.primary.opacity(0.09)) }
-        return AnyShapeStyle(Color.primary.opacity(0.04))
+        if isHovered  { return AnyShapeStyle(Color.primary.opacity(0.07)) }
+        return AnyShapeStyle(Color.primary.opacity(0.035))
     }
 
     @ViewBuilder

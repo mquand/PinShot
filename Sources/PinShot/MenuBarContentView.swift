@@ -19,17 +19,18 @@ struct MenuBarContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            header
             actionSection
             permissionSection
-            Divider()
+            errorSection
             recentSection
-            Divider()
             preferencesSection
+            shortcutsSection
             Divider()
             updateSection
         }
-        .padding(12)
-        .frame(width: 300)
+        .padding(14)
+        .frame(width: 320)
         .onAppear {
             if updater.statusMessage == nil {
                 Task { await updater.checkForUpdates() }
@@ -37,15 +38,57 @@ struct MenuBarContentView: View {
         }
     }
 
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(spacing: 9) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.accentColor, Color.accentColor.opacity(0.6)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 30, height: 30)
+                .overlay(
+                    Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                )
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("PinShot")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("v\(updater.currentVersion)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            if updater.hasUpdate, let version = updater.latestVersion {
+                Text(version)
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.16)))
+                    .foregroundStyle(Color.accentColor)
+                    .help(L("updater.download"))
+            }
+        }
+    }
+
     // MARK: - Actions
 
     private var actionSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(spacing: 7) {
+            HStack(spacing: 7) {
                 Button {
                     startCapture(fullscreen: false)
                 } label: {
-                    Label(L("menu.screenshot_region"), systemImage: "camera.viewfinder")
+                    Label(L("menu.screenshot_region"), systemImage: "viewfinder")
+                        .font(.system(size: 12, weight: .medium))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -55,6 +98,7 @@ struct MenuBarContentView: View {
                     startCapture(fullscreen: true)
                 } label: {
                     Image(systemName: "macwindow")
+                        .font(.system(size: 13, weight: .medium))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -65,12 +109,20 @@ struct MenuBarContentView: View {
                 NSApp.keyWindow?.close()
                 onOpenClipboardPanel()
             } label: {
-                HStack {
-                    Label(L("menu.open_clipboard"), systemImage: "clipboard")
+                HStack(spacing: 7) {
+                    Image(systemName: "clipboard")
+                        .font(.system(size: 12))
+                    Text(L("menu.open_clipboard"))
+                        .font(.system(size: 12, weight: .medium))
                     Spacer()
                     Text(hotkeys.clipboardShortcut.displayString)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color.primary.opacity(0.07))
+                        )
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -82,127 +134,137 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var permissionSection: some View {
-        if !ScreenshotService.hasScreenPermission() {
-            permissionRow(
-                text: L("menu.screen_warning"),
-                action: { ScreenshotService.requestScreenPermission() },
-                settings: { ScreenshotService.openScreenSettings() }
-            )
-        }
-
-        if !ClipboardManager.hasAccessibilityPermission() {
-            permissionRow(
-                text: L("menu.accessibility_warning"),
-                action: { ClipboardManager.requestAccessibilityPermission() },
-                settings: { ClipboardManager.openAccessibilitySettings() }
-            )
-        }
-
-        if let error = screenshot.lastError, !isPermissionError(error) {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.octagon.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                Text(error.localizedDescription)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Spacer()
-                Button {
-                    screenshot.clearError()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+        if !ScreenshotService.hasScreenPermission() || !ClipboardManager.hasAccessibilityPermission() {
+            VStack(spacing: 5) {
+                if !ScreenshotService.hasScreenPermission() {
+                    permissionChip(
+                        text: L("menu.screen_warning"),
+                        action: { ScreenshotService.requestScreenPermission() },
+                        settings: { ScreenshotService.openScreenSettings() }
+                    )
                 }
-                .buttonStyle(.plain)
+                if !ClipboardManager.hasAccessibilityPermission() {
+                    permissionChip(
+                        text: L("menu.accessibility_warning"),
+                        action: { ClipboardManager.requestAccessibilityPermission() },
+                        settings: { ClipboardManager.openAccessibilitySettings() }
+                    )
+                }
             }
         }
     }
 
-    @ViewBuilder
-    private func permissionRow(
+    private func permissionChip(
         text: String,
         action: @escaping () -> Void,
         settings: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(.yellow)
+
+            Text(text)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            Button(L("panel.grant"), action: action)
+                .controlSize(.mini)
+
+            Button(action: settings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(L("menu.open_settings"))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.yellow.opacity(0.1))
+        )
+    }
+
+    @ViewBuilder
+    private var errorSection: some View {
+        if let error = screenshot.lastError, !isPermissionError(error) {
             HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.yellow)
-                Text(text)
-                    .font(.caption2)
+                Image(systemName: "exclamationmark.octagon.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+
+                Text(error.localizedDescription)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 8) {
-                Button(L("panel.grant"), action: action)
-                    .controlSize(.mini)
-                Button(L("menu.open_settings"), action: settings)
-                    .controlSize(.mini)
+                    .lineLimit(2)
+
                 Spacer()
-                Text(L("menu.permission_restart"))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+
+                Button {
+                    screenshot.clearError()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.red.opacity(0.08))
+            )
         }
     }
 
     // MARK: - Recent
 
     private var recentSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(L("menu.recent"))
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
                 Spacer()
                 if !store.items.isEmpty {
                     Button(L("menu.clear_unpinned")) {
                         store.clearUnpinned()
                     }
                     .buttonStyle(.plain)
-                    .font(.caption)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 }
             }
 
-            let recent = Array(store.sortedItems.prefix(5))
+            let recent = Array(store.sortedItems.prefix(4))
             if recent.isEmpty {
                 Text(L("menu.empty"))
-                    .font(.caption)
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 10)
             } else {
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     ForEach(recent) { item in
-                        HStack(spacing: 6) {
-                            Image(systemName: item.type == .image ? "photo" : "doc.text")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(item.singleLinePreview)
-                                .font(.caption)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if item.type == .image {
-                                Button {
-                                    NSApp.keyWindow?.close()
-                                    onOpenAnnotator(item)
-                                } label: {
-                                    Image(systemName: "pencil")
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.plain)
+                        RecentItemRow(
+                            item: item,
+                            store: store,
+                            onPaste: {
+                                NSApp.keyWindow?.close()
+                                clipboard.pasteItem(item)
+                            },
+                            onAnnotate: {
+                                NSApp.keyWindow?.close()
+                                onOpenAnnotator(item)
                             }
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 6)
-                        .background(Color.primary.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            NSApp.keyWindow?.close()
-                            clipboard.pasteItem(item)
-                        }
+                        )
                     }
                 }
             }
@@ -212,159 +274,157 @@ struct MenuBarContentView: View {
     // MARK: - Preferences
 
     private var preferencesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(L("menu.auto_annotator"), isOn: $autoOpenAnnotator)
-                .font(.caption)
+        DisclosureGroup(L("menu.preferences")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(L("menu.auto_annotator"), isOn: $autoOpenAnnotator)
+                    .font(.system(size: 11))
 
-            shortcutsSection
-
-            Toggle(L("menu.launch_at_login"), isOn: $launchAtLogin)
-                .font(.caption)
-                .onChange(of: launchAtLogin) { enabled in
-                    if enabled {
-                        try? SMAppService.mainApp.register()
+                HStack(spacing: 8) {
+                    Text(L("menu.max_items"))
+                        .font(.system(size: 11))
+                    Spacer()
+                    TextField("", value: $maxHistoryItems, format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 52)
+                    Stepper("", value: $maxHistoryItems, in: 5...2000, step: 5)
+                        .labelsHidden()
+                }
+                .onChange(of: maxHistoryItems) { newValue in
+                    let clamped = min(2000, max(5, newValue))
+                    if clamped != newValue {
+                        maxHistoryItems = clamped
                     } else {
-                        try? SMAppService.mainApp.unregister()
+                        store.applyHistoryLimit()
                     }
                 }
 
-            HStack(spacing: 8) {
-                Text(L("menu.max_items"))
-                    .font(.caption)
-                Spacer()
-                TextField("", value: $maxHistoryItems, format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 58)
-                Stepper("", value: $maxHistoryItems, in: 5...2000, step: 5)
+                HStack {
+                    Text(L("menu.language"))
+                        .font(.system(size: 11))
+                    Spacer()
+                    Picker("", selection: $appLanguage) {
+                        Text(L("menu.lang_system")).tag("system")
+                        Text("Tiếng Việt").tag("vi")
+                        Text("English").tag("en")
+                    }
                     .labelsHidden()
-            }
-            .onChange(of: maxHistoryItems) { newValue in
-                let clamped = min(2000, max(5, newValue))
-                if clamped != newValue {
-                    maxHistoryItems = clamped
-                } else {
-                    store.applyHistoryLimit()
+                    .controlSize(.small)
+                    .frame(width: 110)
                 }
-            }
 
-            HStack {
-                Text(L("menu.language"))
-                    .font(.caption)
-                Spacer()
-                Picker("", selection: $appLanguage) {
-                    Text(L("menu.lang_system")).tag("system")
-                    Text("Tiếng Việt").tag("vi")
-                    Text("English").tag("en")
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 110)
+                Toggle(L("menu.launch_at_login"), isOn: $launchAtLogin)
+                    .font(.system(size: 11))
+                    .onChange(of: launchAtLogin) { enabled in
+                        if enabled {
+                            try? SMAppService.mainApp.register()
+                        } else {
+                            try? SMAppService.mainApp.unregister()
+                        }
+                    }
             }
+            .padding(.top, 6)
         }
+        .font(.system(size: 11))
     }
 
     private var shortcutsSection: some View {
         DisclosureGroup(L("menu.shortcuts")) {
             VStack(spacing: 6) {
-                HStack {
-                    Text(L("shortcut.clipboard"))
-                        .font(.caption)
-                    Spacer()
-                    ShortcutRecorderButton(shortcut: $hotkeys.clipboardShortcut)
-                }
-                HStack {
-                    Text(L("shortcut.screenshot"))
-                        .font(.caption)
-                    Spacer()
-                    ShortcutRecorderButton(shortcut: $hotkeys.screenshotShortcut)
-                }
-                HStack {
-                    Text(L("shortcut.fullscreen"))
-                        .font(.caption)
-                    Spacer()
-                    ShortcutRecorderButton(shortcut: $hotkeys.fullscreenShortcut)
-                }
+                shortcutRow(L("shortcut.clipboard"), $hotkeys.clipboardShortcut)
+                shortcutRow(L("shortcut.screenshot"), $hotkeys.screenshotShortcut)
+                shortcutRow(L("shortcut.fullscreen"), $hotkeys.fullscreenShortcut)
+
                 HStack {
                     Spacer()
                     Button(L("shortcut.reset")) {
                         hotkeys.resetDefaults()
                     }
                     .buttonStyle(.plain)
-                    .font(.caption2)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 6)
         }
-        .font(.caption)
+        .font(.system(size: 11))
+    }
+
+    private func shortcutRow(_ title: String, _ shortcut: Binding<KeyShortcut>) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 11))
+            Spacer()
+            ShortcutRecorderButton(shortcut: shortcut)
+        }
     }
 
     // MARK: - Updates
 
     private var updateSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button(L("menu.check_updates")) {
+        VStack(alignment: .leading, spacing: 7) {
+            if updater.hasUpdate, let version = updater.latestVersion {
+                Button {
+                    Task { await updater.downloadUpdate() }
+                } label: {
+                    Label(String(format: L("updater.download_version"), version),
+                          systemImage: "arrow.down.circle")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(updater.isDownloading)
+            }
+
+            HStack(spacing: 6) {
+                Button {
                     Task { await updater.checkForUpdates() }
+                } label: {
+                    Label(L("menu.check_updates"), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 10))
                 }
                 .buttonStyle(.plain)
-                .font(.caption)
+                .foregroundStyle(.secondary)
                 .disabled(updater.isChecking)
 
+                if updater.isChecking || updater.isDownloading {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+
                 Spacer()
 
-                Text("v\(updater.currentVersion)")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-
-                Spacer()
-
-                Button(L("menu.quit")) {
-                    NSApp.terminate(nil)
+                Button {
+                    NSWorkspace.shared.open(updater.releasesPageURL)
+                } label: {
+                    Text(L("updater.open_releases"))
+                        .font(.system(size: 10))
                 }
                 .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(.secondary)
+
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Image(systemName: "power")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.red.opacity(0.85))
+                .help(L("menu.quit"))
             }
 
             if let msg = updater.statusMessage {
                 Text(msg)
-                    .font(.caption2)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            }
-
-            HStack(spacing: 8) {
-                if updater.hasUpdate, let version = updater.latestVersion {
-                    Button {
-                        Task { await updater.downloadUpdate() }
-                    } label: {
-                        Label(String(format: L("updater.download_version"), version),
-                              systemImage: "arrow.down.circle")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(updater.isDownloading)
-                }
-
-                if updater.isDownloading {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Spacer()
-
-                Button(L("updater.open_releases")) {
-                    NSWorkspace.shared.open(updater.releasesPageURL)
-                }
-                .buttonStyle(.plain)
-                .font(.caption2)
-                .foregroundStyle(.blue)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
+
+    // MARK: - Helpers
 
     private func isPermissionError(_ error: ScreenshotError) -> Bool {
         if case .noPermission = error { return true }
@@ -372,11 +432,81 @@ struct MenuBarContentView: View {
     }
 
     private func startCapture(fullscreen: Bool) {
-        // Keep the menu open when permission is missing so the warning row and
+        // Keep the menu open when permission is missing so the warning chip and
         // the Grant button stay visible.
         if ScreenshotService.hasScreenPermission() {
             NSApp.keyWindow?.close()
         }
         screenshot.captureInteractive(fullscreen: fullscreen)
+    }
+}
+
+// MARK: - Recent row
+
+private struct RecentItemRow: View {
+    let item: HistoryItem
+    @ObservedObject var store: HistoryStore
+    let onPaste: () -> Void
+    let onAnnotate: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            thumbnail
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.singleLinePreview)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                if item.isPinned {
+                    Text(L("panel.pinned"))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if item.type == .image {
+                Button(action: onAnnotate) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .opacity(isHovered ? 1 : 0.35)
+                .help(L("panel.edit_image"))
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.primary.opacity(isHovered ? 0.09 : 0.04))
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .onTapGesture(perform: onPaste)
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        if item.type == .image, let thumb = store.thumbnail(for: item) {
+            Image(nsImage: thumb)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 30, height: 24)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+                .frame(width: 30, height: 24)
+                .overlay(
+                    Image(systemName: item.type == .fileURLs ? "doc.on.doc" : "text.alignleft")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                )
+        }
     }
 }

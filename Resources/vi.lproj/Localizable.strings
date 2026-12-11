@@ -8,6 +8,7 @@
 "menu.clear_unpinned" = "Xóa mục chưa ghim";
 "menu.empty" = "Chưa có lịch sử copy hay ảnh chụp.";
 "menu.auto_annotator" = "Mở trình vẽ ngay sau khi chụp";
+"menu.preferences" = "Tùy chọn";
 "menu.shortcuts" = "Cài đặt phím tắt";
 "shortcut.clipboard" = "Mở Clipboard";
 "shortcut.screenshot" = "Chụp vùng / cửa sổ";

@@ -8,6 +8,7 @@
 "menu.clear_unpinned" = "Clear Unpinned";
 "menu.empty" = "No clipboard or screenshot history yet.";
 "menu.auto_annotator" = "Open editor after screenshot";
+"menu.preferences" = "Preferences";
 "menu.shortcuts" = "Keyboard Shortcuts";
 "shortcut.clipboard" = "Clipboard History";
 "shortcut.screenshot" = "Screenshot Region";
