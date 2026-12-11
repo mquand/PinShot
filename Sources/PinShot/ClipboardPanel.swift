@@ -297,15 +297,15 @@ private struct KeyboardNavModifier: ViewModifier {
             .onKeyPress(.upArrow)    { onUp();    return .handled }
             .onKeyPress(.return)     { onEnter(); return .handled }
             .onKeyPress(.space)      { onSpace(); return .handled }
-            .onKeyPress(.one)   { onNumber(0); return .handled }
-            .onKeyPress(.two)   { onNumber(1); return .handled }
-            .onKeyPress(.three) { onNumber(2); return .handled }
-            .onKeyPress(.four)  { onNumber(3); return .handled }
-            .onKeyPress(.five)  { onNumber(4); return .handled }
-            .onKeyPress(.six)   { onNumber(5); return .handled }
-            .onKeyPress(.seven) { onNumber(6); return .handled }
-            .onKeyPress(.eight) { onNumber(7); return .handled }
-            .onKeyPress(.nine)  { onNumber(8); return .handled }
+            .onKeyPress(characters: "1") { onNumber(0); return .handled }
+            .onKeyPress(characters: "2") { onNumber(1); return .handled }
+            .onKeyPress(characters: "3") { onNumber(2); return .handled }
+            .onKeyPress(characters: "4") { onNumber(3); return .handled }
+            .onKeyPress(characters: "5") { onNumber(4); return .handled }
+            .onKeyPress(characters: "6") { onNumber(5); return .handled }
+            .onKeyPress(characters: "7") { onNumber(6); return .handled }
+            .onKeyPress(characters: "8") { onNumber(7); return .handled }
+            .onKeyPress(characters: "9") { onNumber(8); return .handled }
     }
 }
 
