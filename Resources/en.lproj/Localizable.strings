@@ -13,6 +13,7 @@
 "shortcut.clipboard" = "Clipboard History";
 "shortcut.screenshot" = "Screenshot Region";
 "shortcut.fullscreen" = "Fullscreen Shot";
+"shortcut.temp_screenshot" = "Temporary Screenshot";
 "shortcut.recording" = "Press shortcut…";
 "shortcut.reset" = "Reset defaults";
 "menu.launch_at_login" = "Launch at Login";
@@ -57,6 +58,8 @@
 "annotator.copied" = "Copied!";
 "annotator.save_as" = "Save As…";
 "annotator.copy_done" = "Copy & Done";
+"annotator.save_to_history" = "Save to history";
+"annotator.temp_capture" = "Temporary capture — not saved to history";
 "annotator.text_prompt" = "Add Text";
 "annotator.text_placeholder" = "Enter annotation…";
 "annotator.layers" = "Layers";
@@ -99,7 +102,8 @@
 "settings.tab.permissions" = "Permissions";
 "settings.tab.updates" = "Updates";
 "settings.tab.about" = "About";
-"settings.shortcut_hint" = "Click a shortcut, then press the new combo (needs Command, Option or Control). Press Esc to cancel.";
+"settings.save_to_history" = "Save screenshots to history";
+"settings.shortcut_hint" = "Click a shortcut, then press the new combo (needs Command, Option, Control or an F1–F20 key). Press Esc to cancel.";
 "settings.shortcut_unavailable" = "Could not assign %@ because another app or action already uses it. Kept the previous shortcut.";
 "settings.permission_granted" = "Granted";
 "settings.permission_missing" = "Not granted";

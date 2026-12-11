@@ -91,11 +91,11 @@ final class ClipboardManager: ObservableObject {
     func pasteItem(_ item: HistoryItem, onBeforePaste: (() -> Void)? = nil) {
         writeItemToPasteboard(item)
         onBeforePaste?()
-        if Self.hasAccessibilityPermission() {
-            Task {
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                Self.simulateCmdV()
-            }
+        guard Self.hasAccessibilityPermission() else { return }
+        Task { @MainActor in
+            let pid = await Self.waitForTargetPID()
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            Self.simulateCmdV(toPID: pid)
         }
     }
 
@@ -114,11 +114,11 @@ final class ClipboardManager: ObservableObject {
             pb.setString(joined, forType: .string)
             lastChangeCount = pb.changeCount
             onBeforePaste?()
-            if Self.hasAccessibilityPermission() {
-                Task {
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                    Self.simulateCmdV()
-                }
+            guard Self.hasAccessibilityPermission() else { return }
+            Task { @MainActor in
+                let pid = await Self.waitForTargetPID()
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                Self.simulateCmdV(toPID: pid)
             }
             return
         }
@@ -131,12 +131,13 @@ final class ClipboardManager: ObservableObject {
 
         onBeforePaste?()
 
-        Task {
+        Task { @MainActor in
+            let pid = await Self.waitForTargetPID()
             try? await Task.sleep(nanoseconds: 90_000_000)
             for (_, item) in items.enumerated() {
                 writeItemToPasteboard(item)
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                Self.simulateCmdV()
+                Self.simulateCmdV(toPID: pid)
                 
                 // Adaptive delay based on item type
                 let delay = item.type == .image ? 250_000_000 : 190_000_000
@@ -161,7 +162,25 @@ final class ClipboardManager: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
-    nonisolated private static func simulateCmdV() {
+    /// After the panel closes, the previously active app needs a moment to
+    /// become frontmost again. Wait for it (up to ~1s) so the synthetic Cmd+V
+    /// lands in the right process instead of being swallowed during the focus
+    /// handoff — Electron apps like Pancake POS are especially sensitive to this.
+    /// Returns nil on timeout, in which case we fall back to a global post.
+    @MainActor
+    private static func waitForTargetPID() async -> pid_t? {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        for _ in 0..<20 {
+            if let app = NSWorkspace.shared.frontmostApplication,
+               app.bundleIdentifier != ownBundleID {
+                return app.processIdentifier
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return nil
+    }
+
+    nonisolated private static func simulateCmdV(toPID pid: pid_t? = nil) {
         let src = CGEventSource(stateID: .hidSystemState)
         let vKey: CGKeyCode = CGKeyCode(kVK_ANSI_V)
         guard let down = CGEvent(keyboardEventSource: src, virtualKey: vKey, keyDown: true),
@@ -170,8 +189,13 @@ final class ClipboardManager: ObservableObject {
         }
         down.flags = .maskCommand
         up.flags = .maskCommand
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        if let pid {
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
     }
 
     private func checkPasteboard() {

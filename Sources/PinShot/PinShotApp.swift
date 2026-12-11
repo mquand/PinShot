@@ -37,9 +37,17 @@ struct PinShotApp: App {
         screenshotSvc.onOpenAnnotator = { item in
             annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
         }
+        screenshotSvc.onOpenTemporaryAnnotator = { image in
+            annotator.openTemporary(image: image, store: historyStore, clipboard: clipboardMgr)
+        }
         screenshotSvc.onShowPreview = { image, item in
             preview.show(image: image) {
-                annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
+                if let item {
+                    annotator.open(item: item, store: historyStore, clipboard: clipboardMgr)
+                } else {
+                    // Temporary capture: re-open the previewed image directly.
+                    annotator.openTemporary(image: image, store: historyStore, clipboard: clipboardMgr)
+                }
             }
         }
 
@@ -54,6 +62,9 @@ struct PinShotApp: App {
             },
             onFullscreen: {
                 screenshotSvc.captureInteractive(fullscreen: true)
+            },
+            onTemporary: {
+                screenshotSvc.captureInteractive(fullscreen: false, temporary: true)
             }
         )
     }

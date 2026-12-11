@@ -80,13 +80,35 @@ final class AnnotatorWindowController {
     private var observers: [UUID: NSObjectProtocol] = [:]
 
     func open(item: HistoryItem, store: HistoryStore, clipboard: ClipboardManager) {
+        guard let image = store.loadFullImage(for: item) else { return }
+        present(item: item, image: image, store: store, clipboard: clipboard, isTemporary: false)
+    }
+
+    /// Temporary captures are never written to history, so the annotator works
+    /// on the in-memory image with a throwaway item id.
+    func openTemporary(image: NSImage, store: HistoryStore, clipboard: ClipboardManager) {
+        let item = HistoryItem(
+            id: UUID(),
+            type: .image,
+            text: nil,
+            richTextData: nil,
+            htmlText: nil,
+            imageFilename: nil,
+            fileURLs: nil,
+            contentHash: nil,
+            createdAt: Date(),
+            isPinned: false,
+            isScreenshot: true
+        )
+        present(item: item, image: image, store: store, clipboard: clipboard, isTemporary: true)
+    }
+
+    private func present(item: HistoryItem, image: NSImage, store: HistoryStore, clipboard: ClipboardManager, isTemporary: Bool) {
         if let existing = windows[item.id] {
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-
-        guard let image = store.loadFullImage(for: item) else { return }
 
         let imgSize = image.size
         let maxW: CGFloat = 920
@@ -100,6 +122,7 @@ final class AnnotatorWindowController {
             baseImage: image,
             store: store,
             clipboard: clipboard,
+            isTemporary: isTemporary,
             initialSize: CGSize(width: winW, height: winH),
             onClose: { [weak self] in
                 // Closing posts willCloseNotification, which cleans up the
@@ -154,6 +177,7 @@ struct AnnotatorView: View {
     let baseImage: NSImage
     @ObservedObject var store: HistoryStore
     @ObservedObject var clipboard: ClipboardManager
+    let isTemporary: Bool
     let initialSize: CGSize
     let onClose: () -> Void
 
@@ -169,6 +193,19 @@ struct AnnotatorView: View {
     @State private var currentNumber = 1
     @State private var selectedShapeID: UUID?
     @State private var showLayerPanel = false
+    @State private var saveToHistory: Bool
+
+    init(item: HistoryItem, baseImage: NSImage, store: HistoryStore, clipboard: ClipboardManager, isTemporary: Bool, initialSize: CGSize, onClose: @escaping () -> Void) {
+        self.item = item
+        self.baseImage = baseImage
+        self.store = store
+        self.clipboard = clipboard
+        self.isTemporary = isTemporary
+        self.initialSize = initialSize
+        self.onClose = onClose
+        let savedDefault = UserDefaults.standard.object(forKey: "annotatorSaveToHistory") as? Bool ?? true
+        _saveToHistory = State(initialValue: isTemporary ? false : savedDefault)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -327,6 +364,14 @@ struct AnnotatorView: View {
     }
 
     private var toolbar: some View {
+        // Horizontal scroll guarantees every control stays reachable when the
+        // window is narrow or the layer panel takes space on the right.
+        ScrollView(.horizontal, showsIndicators: false) {
+            toolbarContent
+        }
+    }
+
+    private var toolbarContent: some View {
         HStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -407,6 +452,12 @@ struct AnnotatorView: View {
                     .font(.caption)
                     .foregroundStyle(.green)
             }
+
+            Toggle(L("annotator.save_to_history"), isOn: $saveToHistory)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .disabled(isTemporary)
+                .help(isTemporary ? L("annotator.temp_capture") : "")
 
             Button(L("annotator.save_as")) {
                 saveAs()
@@ -698,8 +749,13 @@ struct AnnotatorView: View {
 
     private func copyAndSaveInHistory() {
         guard let pngData = renderFlattenedPNG() else { return }
-        if !shapes.isEmpty {
-            store.updateImage(id: item.id, pngData: pngData)
+        if saveToHistory && !isTemporary {
+            if !shapes.isEmpty {
+                store.updateImage(id: item.id, pngData: pngData)
+            }
+        } else {
+            // Temporary capture: drop the screenshot from history entirely.
+            store.delete(id: item.id)
         }
         clipboard.copyImageData(pngData)
         copiedToast = true

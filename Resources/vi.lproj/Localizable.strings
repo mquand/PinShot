@@ -13,6 +13,7 @@
 "shortcut.clipboard" = "Mở Clipboard";
 "shortcut.screenshot" = "Chụp vùng / cửa sổ";
 "shortcut.fullscreen" = "Chụp toàn màn hình";
+"shortcut.temp_screenshot" = "Chụp màn hình tạm";
 "shortcut.recording" = "Nhấn phím tắt…";
 "shortcut.reset" = "Khôi phục mặc định";
 "menu.launch_at_login" = "Khởi động cùng macOS";
@@ -57,6 +58,8 @@
 "annotator.copied" = "Đã copy!";
 "annotator.save_as" = "Lưu file…";
 "annotator.copy_done" = "Copy & Xong";
+"annotator.save_to_history" = "Lưu vào lịch sử";
+"annotator.temp_capture" = "Ảnh chụp tạm — không lưu vào lịch sử";
 "annotator.text_prompt" = "Thêm chú thích chữ";
 "annotator.text_placeholder" = "Nhập nội dung…";
 "annotator.layers" = "Lớp";
@@ -99,7 +102,8 @@
 "settings.tab.permissions" = "Quyền";
 "settings.tab.updates" = "Cập nhật";
 "settings.tab.about" = "Giới thiệu";
-"settings.shortcut_hint" = "Bấm vào phím tắt rồi nhấn tổ hợp mới (cần ⌘, ⌥ hoặc ⌃). Nhấn Esc để huỷ.";
+"settings.save_to_history" = "Lưu ảnh chụp vào lịch sử";
+"settings.shortcut_hint" = "Bấm vào phím tắt rồi nhấn tổ hợp mới (cần ⌘, ⌥, ⌃ hoặc phím F1–F20). Nhấn Esc để huỷ.";
 "settings.shortcut_unavailable" = "Không gán được %@ vì app khác hoặc phím tắt khác đã dùng. Đã giữ phím cũ.";
 "settings.permission_granted" = "Đã cấp";
 "settings.permission_missing" = "Chưa cấp";

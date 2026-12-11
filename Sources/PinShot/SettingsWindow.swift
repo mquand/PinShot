@@ -82,6 +82,7 @@ struct SettingsView: View {
 
     @AppStorage("appLanguage") private var appLanguage = "system"
     @AppStorage("autoOpenAnnotator") private var autoOpenAnnotator = true
+    @AppStorage("annotatorSaveToHistory") private var saveScreenshotsToHistory = true
     @AppStorage("maxHistoryItems") private var maxHistoryItems = 100
 
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -192,6 +193,9 @@ struct SettingsView: View {
             Toggle(L("menu.auto_annotator"), isOn: $autoOpenAnnotator)
                 .font(.system(size: 12))
 
+            Toggle(L("settings.save_to_history"), isOn: $saveScreenshotsToHistory)
+                .font(.system(size: 12))
+
             Toggle(L("menu.launch_at_login"), isOn: $launchAtLogin)
                 .font(.system(size: 12))
                 .onChange(of: launchAtLogin) { enabled in
@@ -262,6 +266,7 @@ struct SettingsView: View {
             shortcutRow(L("shortcut.clipboard"), shortcut: $hotkeys.clipboardShortcut)
             shortcutRow(L("shortcut.screenshot"), shortcut: $hotkeys.screenshotShortcut)
             shortcutRow(L("shortcut.fullscreen"), shortcut: $hotkeys.fullscreenShortcut)
+            shortcutRow(L("shortcut.temp_screenshot"), shortcut: $hotkeys.temporaryShortcut)
 
             Text(L("settings.shortcut_hint"))
                 .font(.system(size: 10))

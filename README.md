@@ -19,13 +19,14 @@
 ## Tiếng Việt
 
 ### Tính năng
-- **Chụp màn hình 1 nút (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
+- **Chụp màn hình (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
+- **Chụp màn hình tạm (`⌃⌥⇧S`):** Chụp xong chỉ copy vào clipboard, **không lưu vào lịch sử**. Vẫn có thể mở Annotator để chỉnh sửa; bỏ tick "Lưu vào lịch sử" trong Annotator cũng cho kết quả tương tự.
 - **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, thêm chữ, làm mờ che thông tin nhạy cảm (`CIPixellate`), Undo/Redo, bấm **Copy & Xong** để copy và cập nhật đè vào lịch sử.
 - **Lịch sử Clipboard kiểu `Win + V` (`⌥V`):**
   - Floating popup nổi trên cùng, không kích hoạt app PinShot, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
   - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
 - **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa (`~/Library/Application Support/PinShot/`) và chỉ cache thumbnail nhỏ trong RAM.
-- **Tùy chỉnh phím tắt, Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
+- **Tùy chỉnh phím tắt (hỗ trợ cả phím F1–F20), Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
 - **Cửa sổ Cài đặt riêng:** phím tắt, quyền hệ thống, cập nhật, gỡ cài đặt và xoá lịch sử gom về một chỗ.
 - **Cập nhật trong app:** tự kiểm tra bản mới, tải `.dmg`, cài đè rồi tự mở lại bản mới. Không cần thoát app bằng tay.
 
@@ -52,7 +53,7 @@
    - **Tự cập nhật chỉ chạy khi app nằm trong `/Applications`.** App tải bản mới, thay thế bundle đang chạy rồi tự mở lại; nếu không ghi được vào thư mục app, PinShot mở sẵn file `.dmg` để bạn kéo tay.
 
 3. **Tùy chỉnh nhanh sau khi mở:**
-   - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F` theo thói quen.
+   - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F`, `⌃⌥⇧S` (chụp tạm) theo thói quen — hỗ trợ cả phím F1–F20.
    - Bật **Khởi động cùng macOS** nếu muốn app tự chạy nền mỗi khi mở máy.
 
 ---
@@ -60,13 +61,14 @@
 ## English
 
 ### Features
-- **1-Click Screenshot (`⌥⇧S`):** Capture a region or app window (press `Space` while capturing to select an open window) or fullscreen (`⌥⇧F`). Captures are saved directly to PinShot history without cluttering your Desktop.
+- **Screenshot (`⌥⇧S`):** Capture a region or app window (press `Space` while capturing to select an open window) or fullscreen (`⌥⇧F`). Captures are saved directly to PinShot history without cluttering your Desktop.
+- **Temporary Screenshot (`⌃⌥⇧S`):** Copies to clipboard **without saving to history**. The Annotator still opens if enabled; unchecking "Save to history" inside the Annotator does the same for regular captures.
 - **Quick Annotator:** Draw arrows, rectangles, text, and blur/pixelate sensitive areas (`CIPixellate`) with Undo/Redo. Click **Copy & Done** to copy to clipboard and update the history entry in-place.
 - **`Win + V` Clipboard History (`⌥V`):**
   - Non-activating floating panel storing both **Text & Images**, with instant search and Pin support.
   - **Multi-Paste:** Select multiple items to paste at once (text items are joined and pasted together; image/mixed selections are pasted sequentially).
 - **Lightweight & Low RAM:** Pure native Swift (SwiftUI + AppKit), built directly with `swiftc` (no Xcode required). Full-res images live on disk (`~/Library/Application Support/PinShot/`), keeping only small thumbnails in RAM.
-- **Customizable Shortcuts, VI/EN Localization & Launch at Login.**
+- **Customizable Shortcuts (F1–F20 supported), VI/EN Localization & Launch at Login.**
 - **Dedicated Settings window:** shortcuts, system permissions, updates, uninstall and history cleanup in one place.
 - **In-app updates:** checks for new builds, downloads the `.dmg`, replaces the installed app and reopens the new version. No manual quit needed.
 
@@ -93,7 +95,7 @@
    - **Automatic updates require the app to live in `/Applications`.** PinShot downloads the new build, swaps the running bundle and reopens itself; if it cannot write there, it opens the `.dmg` so you can drag it manually.
 
 3. **Optional preferences:**
-   - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, and `⌥⇧F`.
+   - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, `⌥⇧F` and `⌃⌥⇧S` (temporary capture) — F1–F20 keys are supported.
    - Enable **Launch at Login** to start PinShot automatically with macOS.
 
 ---

@@ -30,6 +30,7 @@ struct KeyShortcut: Codable, Equatable {
     static let defaultClipboard = KeyShortcut(keyCode: UInt16(kVK_ANSI_V), modifiers: [.option])
     static let defaultScreenshot = KeyShortcut(keyCode: UInt16(kVK_ANSI_S), modifiers: [.option, .shift])
     static let defaultFullscreen = KeyShortcut(keyCode: UInt16(kVK_ANSI_F), modifiers: [.option, .shift])
+    static let defaultTemporary = KeyShortcut(keyCode: UInt16(kVK_ANSI_S), modifiers: [.control, .option, .shift])
 
     private static let keyMap: [UInt16: String] = [
         UInt16(kVK_ANSI_A): "A", UInt16(kVK_ANSI_B): "B", UInt16(kVK_ANSI_C): "C",
@@ -45,7 +46,14 @@ struct KeyShortcut: Codable, Equatable {
         UInt16(kVK_ANSI_3): "3", UInt16(kVK_ANSI_4): "4", UInt16(kVK_ANSI_5): "5",
         UInt16(kVK_ANSI_6): "6", UInt16(kVK_ANSI_7): "7", UInt16(kVK_ANSI_8): "8",
         UInt16(kVK_ANSI_9): "9",
-        UInt16(kVK_Space): "Space", UInt16(kVK_Return): "↩", UInt16(kVK_Tab): "⇥"
+        UInt16(kVK_Space): "Space", UInt16(kVK_Return): "↩", UInt16(kVK_Tab): "⇥",
+        UInt16(kVK_F1): "F1", UInt16(kVK_F2): "F2", UInt16(kVK_F3): "F3",
+        UInt16(kVK_F4): "F4", UInt16(kVK_F5): "F5", UInt16(kVK_F6): "F6",
+        UInt16(kVK_F7): "F7", UInt16(kVK_F8): "F8", UInt16(kVK_F9): "F9",
+        UInt16(kVK_F10): "F10", UInt16(kVK_F11): "F11", UInt16(kVK_F12): "F12",
+        UInt16(kVK_F13): "F13", UInt16(kVK_F14): "F14", UInt16(kVK_F15): "F15",
+        UInt16(kVK_F16): "F16", UInt16(kVK_F17): "F17", UInt16(kVK_F18): "F18",
+        UInt16(kVK_F19): "F19", UInt16(kVK_F20): "F20"
     ]
 
     static func keyName(for keyCode: UInt16) -> String {
@@ -76,6 +84,13 @@ final class HotkeyManager: ObservableObject {
             if didStart { reregister(changedId: 3) }
         }
     }
+    @Published var temporaryShortcut: KeyShortcut {
+        didSet {
+            guard !isReverting else { return }
+            save(temporaryShortcut, key: "hotkey.temporary")
+            if didStart { reregister(changedId: 4) }
+        }
+    }
 
     /// Non-nil when the last shortcut change could not be registered, so the
     /// settings screen can explain why the recording was rejected.
@@ -91,6 +106,7 @@ final class HotkeyManager: ObservableObject {
     private var onClipboard: (() -> Void)?
     private var onScreenshot: (() -> Void)?
     private var onFullscreen: (() -> Void)?
+    private var onTemporary: (() -> Void)?
 
     // 'PNSH'
     private static let signature: OSType = 0x504E5348
@@ -99,16 +115,19 @@ final class HotkeyManager: ObservableObject {
         clipboardShortcut = Self.load(key: "hotkey.clipboard") ?? .defaultClipboard
         screenshotShortcut = Self.load(key: "hotkey.screenshot") ?? .defaultScreenshot
         fullscreenShortcut = Self.load(key: "hotkey.fullscreen") ?? .defaultFullscreen
+        temporaryShortcut = Self.load(key: "hotkey.temporary") ?? .defaultTemporary
     }
 
     func start(
         onClipboard: @escaping () -> Void,
         onScreenshot: @escaping () -> Void,
-        onFullscreen: @escaping () -> Void
+        onFullscreen: @escaping () -> Void,
+        onTemporary: @escaping () -> Void
     ) {
         self.onClipboard = onClipboard
         self.onScreenshot = onScreenshot
         self.onFullscreen = onFullscreen
+        self.onTemporary = onTemporary
 
         guard !didStart else { return }
         didStart = true
@@ -154,6 +173,7 @@ final class HotkeyManager: ObservableObject {
         clipboardShortcut = .defaultClipboard
         screenshotShortcut = .defaultScreenshot
         fullscreenShortcut = .defaultFullscreen
+        temporaryShortcut = .defaultTemporary
         registrationError = nil
     }
 
@@ -178,6 +198,7 @@ final class HotkeyManager: ObservableObject {
         case 1: onClipboard?()
         case 2: onScreenshot?()
         case 3: onFullscreen?()
+        case 4: onTemporary?()
         default: break
         }
     }
@@ -189,7 +210,8 @@ final class HotkeyManager: ObservableObject {
         let shortcuts: [(UInt32, KeyShortcut)] = [
             (1, clipboardShortcut),
             (2, screenshotShortcut),
-            (3, fullscreenShortcut)
+            (3, fullscreenShortcut),
+            (4, temporaryShortcut)
         ]
 
         var failed = Set<UInt32>()
@@ -229,6 +251,7 @@ final class HotkeyManager: ObservableObject {
         case 1: clipboardShortcut = previous
         case 2: screenshotShortcut = previous
         case 3: fullscreenShortcut = previous
+        case 4: temporaryShortcut = previous
         default: break
         }
         isReverting = false
@@ -240,6 +263,7 @@ final class HotkeyManager: ObservableObject {
         switch id {
         case 2: return screenshotShortcut
         case 3: return fullscreenShortcut
+        case 4: return temporaryShortcut
         default: return clipboardShortcut
         }
     }
@@ -275,6 +299,14 @@ final class HotkeyManager: ObservableObject {
 struct ShortcutRecorderButton: View {
     @Binding var shortcut: KeyShortcut
     @EnvironmentObject var hotkeys: HotkeyManager
+
+    private static let functionKeys: Set<UInt16> = [
+        UInt16(kVK_F1), UInt16(kVK_F2), UInt16(kVK_F3), UInt16(kVK_F4),
+        UInt16(kVK_F5), UInt16(kVK_F6), UInt16(kVK_F7), UInt16(kVK_F8),
+        UInt16(kVK_F9), UInt16(kVK_F10), UInt16(kVK_F11), UInt16(kVK_F12),
+        UInt16(kVK_F13), UInt16(kVK_F14), UInt16(kVK_F15), UInt16(kVK_F16),
+        UInt16(kVK_F17), UInt16(kVK_F18), UInt16(kVK_F19), UInt16(kVK_F20)
+    ]
 
     @State private var recording = false
     @State private var localMonitor: Any?
@@ -314,7 +346,9 @@ struct ShortcutRecorderButton: View {
 
             let mods = event.modifierFlags.intersection([.control, .option, .shift, .command])
             // Require a real modifier so plain typing never becomes a hotkey.
+            // Function keys (F1–F20) are allowed on their own or with modifiers.
             let hasTrigger = !mods.intersection([.control, .option, .command]).isEmpty
+                || Self.functionKeys.contains(event.keyCode)
             guard hasTrigger else { return nil }
 
             shortcut = KeyShortcut(keyCode: event.keyCode, modifiers: mods)

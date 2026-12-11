@@ -31,7 +31,10 @@ final class ScreenshotService: ObservableObject {
     private let store: HistoryStore
     private let clipboard: ClipboardManager
     var onOpenAnnotator: ((HistoryItem) -> Void)?
-    var onShowPreview: ((NSImage, HistoryItem) -> Void)?
+    var onShowPreview: ((NSImage, HistoryItem?) -> Void)?
+    /// Temporary captures never enter history, so the annotator gets the
+    /// image directly instead of a store-backed item.
+    var onOpenTemporaryAnnotator: ((NSImage) -> Void)?
 
     init(store: HistoryStore, clipboard: ClipboardManager) {
         self.store = store
@@ -56,7 +59,7 @@ final class ScreenshotService: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
-    func captureInteractive(fullscreen: Bool = false) {
+    func captureInteractive(fullscreen: Bool = false, temporary: Bool = false) {
         guard !isCapturing else { return }
         guard Self.hasScreenPermission() else {
             lastError = .noPermission
@@ -98,13 +101,26 @@ final class ScreenshotService: ObservableObject {
                     self.lastError = .captureEmpty
                     return
                 }
-                guard let image = NSImage(data: data),
-                      let item = self.store.addImageData(data, isScreenshot: true) else {
+                guard let image = NSImage(data: data) else {
                     self.lastError = .captureFailed
                     return
                 }
 
                 self.clipboard.copyImageData(data)
+
+                if temporary {
+                    if self.shouldOpenAnnotator {
+                        self.onOpenTemporaryAnnotator?(image)
+                    } else {
+                        self.onShowPreview?(image, nil)
+                    }
+                    return
+                }
+
+                guard let item = self.store.addImageData(data, isScreenshot: true) else {
+                    self.lastError = .captureFailed
+                    return
+                }
 
                 if self.shouldOpenAnnotator {
                     self.onOpenAnnotator?(item)
