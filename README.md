@@ -20,7 +20,7 @@
 
 ### Tính năng
 - **Chụp màn hình (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
-- **Chụp màn hình tạm (`⌃⌥⇧S`):** Chụp xong chỉ copy vào clipboard, **không lưu vào lịch sử**. Vẫn có thể mở Annotator để chỉnh sửa; bỏ tick "Lưu vào lịch sử" trong Annotator cũng cho kết quả tương tự.
+- **Chụp nhanh (`⌃⌥⇧S`):** Chụp xong copy thẳng vào clipboard và lưu vào lịch sử, **không mở Annotator lẫn preview** — tương đương `⌃⇧3` của macOS. Trong Annotator có checkbox "Lưu vào lịch sử" để bỏ lưu khi cần.
 - **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, thêm chữ, làm mờ che thông tin nhạy cảm (`CIPixellate`), Undo/Redo, bấm **Copy & Xong** để copy và cập nhật đè vào lịch sử.
 - **Lịch sử Clipboard kiểu `Win + V` (`⌥V`):**
   - Floating popup nổi trên cùng, không kích hoạt app PinShot, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
@@ -53,7 +53,7 @@
    - **Tự cập nhật chỉ chạy khi app nằm trong `/Applications`.** App tải bản mới, thay thế bundle đang chạy rồi tự mở lại; nếu không ghi được vào thư mục app, PinShot mở sẵn file `.dmg` để bạn kéo tay.
 
 3. **Tùy chỉnh nhanh sau khi mở:**
-   - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F`, `⌃⌥⇧S` (chụp tạm) theo thói quen — hỗ trợ cả phím F1–F20.
+   - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F`, `⌃⌥⇧S` (chụp nhanh) theo thói quen — hỗ trợ cả phím F1–F20.
    - Bật **Khởi động cùng macOS** nếu muốn app tự chạy nền mỗi khi mở máy.
 
 ---
@@ -62,7 +62,7 @@
 
 ### Features
 - **Screenshot (`⌥⇧S`):** Capture a region or app window (press `Space` while capturing to select an open window) or fullscreen (`⌥⇧F`). Captures are saved directly to PinShot history without cluttering your Desktop.
-- **Temporary Screenshot (`⌃⌥⇧S`):** Copies to clipboard **without saving to history**. The Annotator still opens if enabled; unchecking "Save to history" inside the Annotator does the same for regular captures.
+- **Quick Capture (`⌃⌥⇧S`):** Copies straight to clipboard and saves to history **without opening the Annotator or preview** — the `⌃⇧3` equivalent. The Annotator also has a "Save to history" checkbox for captures you want to keep out of history.
 - **Quick Annotator:** Draw arrows, rectangles, text, and blur/pixelate sensitive areas (`CIPixellate`) with Undo/Redo. Click **Copy & Done** to copy to clipboard and update the history entry in-place.
 - **`Win + V` Clipboard History (`⌥V`):**
   - Non-activating floating panel storing both **Text & Images**, with instant search and Pin support.
@@ -95,7 +95,7 @@
    - **Automatic updates require the app to live in `/Applications`.** PinShot downloads the new build, swaps the running bundle and reopens itself; if it cannot write there, it opens the `.dmg` so you can drag it manually.
 
 3. **Optional preferences:**
-   - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, `⌥⇧F` and `⌃⌥⇧S` (temporary capture) — F1–F20 keys are supported.
+   - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, `⌥⇧F` and `⌃⌥⇧S` (quick capture) — F1–F20 keys are supported.
    - Enable **Launch at Login** to start PinShot automatically with macOS.
 
 ---

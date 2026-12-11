@@ -13,7 +13,7 @@
 "shortcut.clipboard" = "Clipboard History";
 "shortcut.screenshot" = "Screenshot Region";
 "shortcut.fullscreen" = "Fullscreen Shot";
-"shortcut.temp_screenshot" = "Temporary Screenshot";
+"shortcut.temp_screenshot" = "Quick capture (no editor)";
 "shortcut.recording" = "Press shortcut…";
 "shortcut.reset" = "Reset defaults";
 "menu.launch_at_login" = "Launch at Login";
@@ -59,7 +59,7 @@
 "annotator.save_as" = "Save As…";
 "annotator.copy_done" = "Copy & Done";
 "annotator.save_to_history" = "Save to history";
-"annotator.temp_capture" = "Temporary capture — not saved to history";
+
 "annotator.text_prompt" = "Add Text";
 "annotator.text_placeholder" = "Enter annotation…";
 "annotator.layers" = "Layers";

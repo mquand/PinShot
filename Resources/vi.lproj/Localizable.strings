@@ -13,7 +13,7 @@
 "shortcut.clipboard" = "Mở Clipboard";
 "shortcut.screenshot" = "Chụp vùng / cửa sổ";
 "shortcut.fullscreen" = "Chụp toàn màn hình";
-"shortcut.temp_screenshot" = "Chụp màn hình tạm";
+"shortcut.temp_screenshot" = "Chụp nhanh (không mở editor)";
 "shortcut.recording" = "Nhấn phím tắt…";
 "shortcut.reset" = "Khôi phục mặc định";
 "menu.launch_at_login" = "Khởi động cùng macOS";
@@ -59,7 +59,7 @@
 "annotator.save_as" = "Lưu file…";
 "annotator.copy_done" = "Copy & Xong";
 "annotator.save_to_history" = "Lưu vào lịch sử";
-"annotator.temp_capture" = "Ảnh chụp tạm — không lưu vào lịch sử";
+
 "annotator.text_prompt" = "Thêm chú thích chữ";
 "annotator.text_placeholder" = "Nhập nội dung…";
 "annotator.layers" = "Lớp";

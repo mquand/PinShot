@@ -31,10 +31,7 @@ final class ScreenshotService: ObservableObject {
     private let store: HistoryStore
     private let clipboard: ClipboardManager
     var onOpenAnnotator: ((HistoryItem) -> Void)?
-    var onShowPreview: ((NSImage, HistoryItem?) -> Void)?
-    /// Temporary captures never enter history, so the annotator gets the
-    /// image directly instead of a store-backed item.
-    var onOpenTemporaryAnnotator: ((NSImage) -> Void)?
+    var onShowPreview: ((NSImage, HistoryItem) -> Void)?
 
     init(store: HistoryStore, clipboard: ClipboardManager) {
         self.store = store
@@ -126,19 +123,14 @@ final class ScreenshotService: ObservableObject {
 
                 self.clipboard.copyImageData(data)
 
-                if temporary {
-                    if self.shouldOpenAnnotator {
-                        self.onOpenTemporaryAnnotator?(image)
-                    } else {
-                        self.onShowPreview?(image, nil)
-                    }
-                    return
-                }
-
                 guard let item = self.store.addImageData(data, isScreenshot: true) else {
                     self.lastError = .captureFailed
                     return
                 }
+
+                // Temporary capture is silent: clipboard + history only,
+                // no annotator window and no preview popover.
+                if temporary { return }
 
                 if self.shouldOpenAnnotator {
                     self.onOpenAnnotator?(item)
