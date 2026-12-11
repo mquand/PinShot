@@ -26,7 +26,10 @@
 "panel.filter.text" = "Văn bản";
 "panel.filter.image" = "Ảnh";
 "panel.filter.files" = "Tệp";
-"panel.accessibility_hint" = "Cấp quyền Trợ năng để tự động dán.";
+"panel.accessibility_hint" = "Cấp quyền Trợ năng rồi thoát và mở lại PinShot để tự động dán.";
+"menu.open_settings" = "Mở Cài đặt";
+"menu.permission_restart" = "Sau đó thoát và mở lại app";
+"menu.screen_warning" = "Cần quyền Ghi màn hình để chụp";
 "panel.grant" = "Cấp quyền";
 "panel.empty" = "Không có mục nào phù hợp.";
 "panel.clear_selection" = "Bỏ chọn";
@@ -75,4 +78,10 @@
 "updater.up_to_date" = "Bạn đang dùng phiên bản mới nhất.";
 "updater.available" = "Đã có phiên bản %@ trên GitHub.";
 "updater.download" = "Tải bản mới";
+"updater.download_version" = "Tải bản %@";
+"updater.open_releases" = "Trang phát hành";
+"updater.downloading" = "Đang tải bản mới…";
+"updater.downloaded" = "Đã tải %@. Mở file .dmg để cài đặt.";
+"updater.download_error" = "Tải bản mới thất bại";
+"updater.available_page" = "Đã có bản %@. Đang mở trang phát hành.";
 "updater.error" = "Không thể kiểm tra cập nhật.";

@@ -242,6 +242,8 @@ struct ClipboardPanelView: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             Text(L("panel.accessibility_hint")).font(.caption)
             Spacer()
+            Button(L("menu.open_settings")) { ClipboardManager.openAccessibilitySettings() }
+                .controlSize(.small)
             Button(L("panel.grant")) { ClipboardManager.requestAccessibilityPermission() }
                 .controlSize(.small)
         }

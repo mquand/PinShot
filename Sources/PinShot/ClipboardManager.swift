@@ -155,6 +155,12 @@ final class ClipboardManager: ObservableObject {
         _ = AXIsProcessTrustedWithOptions(opts)
     }
 
+    @MainActor
+    static func openAccessibilitySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     nonisolated private static func simulateCmdV() {
         let src = CGEventSource(stateID: .hidSystemState)
         let vKey: CGKeyCode = CGKeyCode(kVK_ANSI_V)

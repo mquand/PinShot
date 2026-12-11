@@ -337,7 +337,7 @@ final class HistoryStore: ObservableObject {
     }
 
     private func pruneIfNeeded() {
-        let limit = max(10, maxItems)
+        let limit = max(5, maxItems)
         var unpinnedCount = items.filter { !$0.isPinned }.count
         while unpinnedCount > limit {
             if let lastUnpinnedIdx = items.lastIndex(where: { !$0.isPinned }) {

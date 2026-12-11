@@ -26,7 +26,10 @@
 "panel.filter.text" = "Text";
 "panel.filter.image" = "Images";
 "panel.filter.files" = "Files";
-"panel.accessibility_hint" = "Grant Accessibility to auto-paste.";
+"panel.accessibility_hint" = "Grant Accessibility, then quit and reopen PinShot to auto-paste.";
+"menu.open_settings" = "Open Settings";
+"menu.permission_restart" = "Then quit and reopen PinShot";
+"menu.screen_warning" = "Screen Recording permission needed to capture";
 "panel.grant" = "Grant";
 "panel.empty" = "No matching items.";
 "panel.clear_selection" = "Clear selection";
@@ -75,4 +78,10 @@
 "updater.up_to_date" = "You're on the latest version.";
 "updater.available" = "Version %@ is available on GitHub.";
 "updater.download" = "Download update";
+"updater.download_version" = "Download %@";
+"updater.open_releases" = "Release page";
+"updater.downloading" = "Downloading update…";
+"updater.downloaded" = "Downloaded %@. Open the .dmg to install.";
+"updater.download_error" = "Update download failed";
+"updater.available_page" = "Version %@ is available. Opening the release page.";
 "updater.error" = "Could not check for updates.";

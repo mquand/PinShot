@@ -26,6 +26,7 @@
   - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
 - **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa (`~/Library/Application Support/PinShot/`) và chỉ cache thumbnail nhỏ trong RAM.
 - **Tùy chỉnh phím tắt, Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
+- **Cập nhật trong app:** menu tự kiểm tra bản mới, tải sẵn file `.dmg` vào Downloads và mở để cài, không cần vào GitHub.
 
 ### Cài đặt & Thiết lập lần đầu (Bắt buộc)
 
@@ -44,6 +45,7 @@
      - Mở **System Settings** → **Privacy & Security** → **Accessibility**.
      - Bật công tắc cho **PinShot** (hoặc bấm nút **Cấp quyền** ngay trên popup Clipboard).
    - Sau khi bật quyền, **thoát PinShot và mở lại** để macOS áp dụng quyền mới.
+   - **macOS 15 trở lên:** macOS có thể hỏi lại quyền Ghi màn hình định kỳ (khoảng mỗi tháng) hoặc sau mỗi lần cập nhật app. Nếu công tắc đang bật mà vẫn bị hỏi, hãy tắt rồi bật lại quyền, sau đó thoát và mở lại PinShot.
 
 3. **Tùy chỉnh nhanh sau khi mở:**
    - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F` theo thói quen.
@@ -61,6 +63,7 @@
   - **Multi-Paste:** Select multiple items to paste at once (text items are joined and pasted together; image/mixed selections are pasted sequentially).
 - **Lightweight & Low RAM:** Pure native Swift (SwiftUI + AppKit), built directly with `swiftc` (no Xcode required). Full-res images live on disk (`~/Library/Application Support/PinShot/`), keeping only small thumbnails in RAM.
 - **Customizable Shortcuts, VI/EN Localization & Launch at Login.**
+- **In-app updates:** the menu checks for new builds, downloads the `.dmg` to Downloads and opens it, no GitHub trip required.
 
 ### Installation & First-Time Setup
 
@@ -79,6 +82,7 @@
      - Open **System Settings** → **Privacy & Security** → **Accessibility**.
      - Enable **PinShot** (or click **Grant** in the Clipboard panel banner).
    - **Quit and relaunch PinShot** after toggling these permissions.
+   - **macOS 15 and later:** macOS may ask you to re-approve Screen Recording periodically (about once a month) or after each app update. If the switch is already on but macOS still asks, toggle it off and on again, then quit and reopen PinShot.
 
 3. **Optional preferences:**
    - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, and `⌥⇧F`.

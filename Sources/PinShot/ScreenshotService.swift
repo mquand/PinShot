@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Foundation
 import SwiftUI
 
@@ -41,8 +42,26 @@ final class ScreenshotService: ObservableObject {
         UserDefaults.standard.object(forKey: "autoOpenAnnotator") as? Bool ?? true
     }
 
+    static func hasScreenPermission() -> Bool {
+        CGPreflightScreenCaptureAccess()
+    }
+
+    static func requestScreenPermission() {
+        // Triggers the system prompt once; macOS finishes granting after a relaunch.
+        _ = CGRequestScreenCaptureAccess()
+    }
+
+    static func openScreenSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     func captureInteractive(fullscreen: Bool = false) {
         guard !isCapturing else { return }
+        guard Self.hasScreenPermission() else {
+            lastError = .noPermission
+            return
+        }
         isCapturing = true
         lastError = nil
 
