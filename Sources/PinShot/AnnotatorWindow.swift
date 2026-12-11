@@ -12,6 +12,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
     case text
     case pixelate
     case numbering
+    case crop
 
     var id: String { rawValue }
 
@@ -26,6 +27,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .text: return "textformat"
         case .pixelate: return "eye.slash"
         case .numbering: return "number.circle"
+        case .crop: return "crop"
         }
     }
 
@@ -40,6 +42,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .text: return "annotator.tool.text"
         case .pixelate: return "annotator.tool.blur"
         case .numbering: return "annotator.tool.number"
+        case .crop: return "annotator.tool.crop"
         }
     }
 }
@@ -74,6 +77,15 @@ struct CodableColor: Equatable {
     ]
 }
 
+/// Routes Esc through the standard cancelOperation path so the annotator
+/// closes without needing a focusable SwiftUI button.
+private final class AnnotatorNSWindow: NSWindow {
+    var onCancel: (() -> Void)?
+    override func cancelOperation(_ sender: Any?) {
+        if let onCancel { onCancel() } else { super.cancelOperation(sender) }
+    }
+}
+
 @MainActor
 final class AnnotatorWindowController {
     private var windows: [UUID: NSWindow] = [:]
@@ -100,17 +112,18 @@ final class AnnotatorWindowController {
         let winW = max(860, imgSize.width * scale + 32)
         let winH = max(480, imgSize.height * scale + 120)
 
+        let closeAction = { [weak self] in
+            // Closing posts willCloseNotification, which cleans up the
+            // stored window and observer.
+            self?.windows[item.id]?.close()
+        }
         let view = AnnotatorView(
             item: item,
             baseImage: image,
             store: store,
             clipboard: clipboard,
             initialSize: CGSize(width: winW, height: winH),
-            onClose: { [weak self] in
-                // Closing posts willCloseNotification, which cleans up the
-                // stored window and observer.
-                self?.windows[item.id]?.close()
-            }
+            onClose: closeAction
         )
 
         let hosting = NSHostingController(rootView: view)
@@ -118,12 +131,13 @@ final class AnnotatorWindowController {
             hosting.sizingOptions = []
         }
 
-        let window = NSWindow(
+        let window = AnnotatorNSWindow(
             contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
+        window.onCancel = closeAction
         window.title = L("annotator.window_title")
         window.contentViewController = hosting
         window.setContentSize(NSSize(width: winW, height: winH))
@@ -157,6 +171,8 @@ final class AnnotatorWindowController {
 struct AnnotatorView: View {
     let item: HistoryItem
     let baseImage: NSImage
+    /// Non-nil after a crop is applied; nil means show the original capture.
+    @State private var displayImage: NSImage?
     @ObservedObject var store: HistoryStore
     @ObservedObject var clipboard: ClipboardManager
     let initialSize: CGSize
@@ -166,8 +182,8 @@ struct AnnotatorView: View {
     @State private var selectedColor: CodableColor = CodableColor.presets[0]
     @State private var lineWidth: CGFloat = 4
     @State private var shapes: [AnnotationShape] = []
-    @State private var undoStack: [[AnnotationShape]] = []
-    @State private var redoStack: [[AnnotationShape]] = []
+    @State private var undoStack: [CanvasSnapshot] = []
+    @State private var redoStack: [CanvasSnapshot] = []
     @State private var activeShape: AnnotationShape?
     @State private var pendingTextPoint: CGPoint?
     @State private var textInput: String = ""
@@ -180,6 +196,8 @@ struct AnnotatorView: View {
     @State private var moveBase: AnnotationShape?
     @State private var moveUndoPushed = false
 
+    private var currentImage: NSImage { displayImage ?? baseImage }
+
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -188,9 +206,9 @@ struct AnnotatorView: View {
                 ZStack {
                     Color(nsColor: .windowBackgroundColor)
                     GeometryReader { geo in
-                        let fitted = fittedRect(for: baseImage.size, in: geo.size)
+                        let fitted = fittedRect(for: currentImage.size, in: geo.size)
                         ZStack(alignment: .topLeading) {
-                            Image(nsImage: baseImage)
+                            Image(nsImage: currentImage)
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: fitted.width, height: fitted.height)
@@ -295,8 +313,8 @@ struct AnnotatorView: View {
         }
 
         // Starting a drag on an existing shape selects and moves it instead
-        // of drawing a new one.
-        if activeShape == nil,
+        // of drawing a new one. Crop always starts a fresh rect.
+        if activeShape == nil, selectedTool != .crop,
            let hit = hitTest(value.startLocation, in: size),
            let original = shapes.first(where: { $0.id == hit }) {
             moveBase = original
@@ -368,7 +386,9 @@ struct AnnotatorView: View {
         }
         
         if let finished = activeShape {
-            if selectedTool == .freehand || selectedTool == .highlighter {
+            if selectedTool == .crop {
+                applyCrop(finished)
+            } else if selectedTool == .freehand || selectedTool == .highlighter {
                 if finished.points.count > 2 {
                     pushUndo()
                     shapes.append(finished)
@@ -439,6 +459,7 @@ struct AnnotatorView: View {
             } label: {
                 Image(systemName: "arrow.uturn.backward")
             }
+            .keyboardShortcut("z", modifiers: .command)
             .disabled(undoStack.isEmpty)
             .help(L("annotator.undo"))
 
@@ -447,6 +468,7 @@ struct AnnotatorView: View {
             } label: {
                 Image(systemName: "arrow.uturn.forward")
             }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
             .disabled(redoStack.isEmpty)
             .help(L("annotator.redo"))
             
@@ -485,6 +507,7 @@ struct AnnotatorView: View {
             Button(L("annotator.copy_done")) {
                 copyAndSaveInHistory()
             }
+            .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
             .fixedSize()
         }
@@ -526,24 +549,31 @@ struct AnnotatorView: View {
 
     // MARK: - Undo / Redo (snapshot history)
 
-    /// Every mutating action (draw, move, delete, reorder, text) pushes the
-    /// pre-change shapes array so undo/redo is strictly chronological.
+    /// Every mutating action (draw, move, delete, reorder, text, crop) pushes
+    /// the pre-change canvas state so undo/redo is strictly chronological.
+    private struct CanvasSnapshot {
+        var shapes: [AnnotationShape]
+        var image: NSImage?
+    }
+
     private func pushUndo() {
-        undoStack.append(shapes)
+        undoStack.append(CanvasSnapshot(shapes: shapes, image: displayImage))
         if undoStack.count > 50 { undoStack.removeFirst() }
         redoStack.removeAll()
     }
 
     private func undo() {
         guard let prev = undoStack.popLast() else { return }
-        redoStack.append(shapes)
-        shapes = prev
+        redoStack.append(CanvasSnapshot(shapes: shapes, image: displayImage))
+        shapes = prev.shapes
+        displayImage = prev.image
     }
 
     private func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(shapes)
-        shapes = next
+        undoStack.append(CanvasSnapshot(shapes: shapes, image: displayImage))
+        shapes = next.shapes
+        displayImage = next.image
     }
 
     // MARK: - Shape selection & moving
@@ -600,6 +630,8 @@ struct AnnotatorView: View {
             case .text, .numbering:
                 let c = toCanvasPoint(shape.start, in: size)
                 if hypot(point.x - c.x, point.y - c.y) <= 30 { return shape.id }
+            case .crop:
+                break
             }
         }
         return nil
@@ -683,6 +715,12 @@ struct AnnotatorView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(color)
             context.draw(text, at: p1, anchor: .center)
+        case .crop:
+            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+            context.stroke(Path(rect), with: .color(.white),
+                           style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            context.stroke(Path(rect), with: .color(Color.accentColor), lineWidth: 1.5)
         case .numbering:
             let circleRadius: CGFloat = 20
             let circlePath = Path(ellipseIn: CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
@@ -696,9 +734,9 @@ struct AnnotatorView: View {
     }
 
     private func renderFlattenedPNG() -> Data? {
-        let size = baseImage.size
+        let size = currentImage.size
         guard size.width > 0, size.height > 0 else { return nil }
-        guard let cgBase = baseImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        guard let cgBase = currentImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
 
         let w = cgBase.width
         let h = cgBase.height
@@ -845,6 +883,8 @@ struct AnnotatorView: View {
                 let tSize = numberStr.size()
                 numberStr.draw(at: CGPoint(x: p1.x - tSize.width / 2, y: p1.y - tSize.height / 2))
                 NSGraphicsContext.restoreGraphicsState()
+            case .crop:
+                break
             }
         }
 
@@ -852,6 +892,60 @@ struct AnnotatorView: View {
         guard let outCG = ctx.makeImage() else { return nil }
         let rep = NSBitmapImageRep(cgImage: outCG)
         return rep.representation(using: .png, properties: [:])
+    }
+
+    /// Applies the crop draft: replaces the canvas image and remaps every
+    /// annotation into the new coordinate space. Shapes fully outside the
+    /// crop are dropped; partially visible ones are clamped.
+    private func applyCrop(_ draft: AnnotationShape) {
+        var rx = min(draft.start.x, draft.end.x)
+        var ry = min(draft.start.y, draft.end.y)
+        var rw = abs(draft.end.x - draft.start.x)
+        var rh = abs(draft.end.y - draft.start.y)
+        guard rw > 0.03, rh > 0.03 else { return }
+        rx = min(max(rx, 0), 1 - rw)
+        ry = min(max(ry, 0), 1 - rh)
+        rw = min(rw, 1 - rx)
+        rh = min(rh, 1 - ry)
+
+        guard let cg = currentImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let croppedCG = cg.cropping(to: CGRect(
+                  x: rx * CGFloat(cg.width),
+                  y: ry * CGFloat(cg.height),
+                  width: rw * CGFloat(cg.width),
+                  height: rh * CGFloat(cg.height)
+              )) else { return }
+
+        pushUndo()
+
+        func mapPoint(_ p: CGPoint) -> CGPoint {
+            CGPoint(
+                x: min(1, max(0, (p.x - rx) / rw)),
+                y: min(1, max(0, (p.y - ry) / rh))
+            )
+        }
+        func shapeIntersectsCrop(_ shape: AnnotationShape) -> Bool {
+            var xs = [shape.start.x, shape.end.x]
+            var ys = [shape.start.y, shape.end.y]
+            for p in shape.points { xs.append(p.x); ys.append(p.y) }
+            guard let x0 = xs.min(), let x1 = xs.max(),
+                  let y0 = ys.min(), let y1 = ys.max() else { return false }
+            return x1 >= rx && x0 <= rx + rw && y1 >= ry && y0 <= ry + rh
+        }
+
+        shapes = shapes.compactMap { shape in
+            guard shapeIntersectsCrop(shape) else { return nil }
+            var moved = shape
+            moved.start = mapPoint(shape.start)
+            moved.end = mapPoint(shape.end)
+            moved.points = shape.points.map(mapPoint)
+            return moved
+        }
+
+        displayImage = NSImage(cgImage: croppedCG,
+                               size: CGSize(width: croppedCG.width, height: croppedCG.height))
+        activeShape = nil
+        selectedShapeID = nil
     }
 
     private func copyAndSaveInHistory() {
@@ -867,6 +961,7 @@ struct AnnotatorView: View {
             store.delete(id: item.id)
         }
         clipboard.copyImageData(pngData)
+        clipboard.autoPaste()
         copiedToast = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             onClose()

@@ -53,6 +53,7 @@
 "annotator.tool.text" = "Thêm chữ";
 "annotator.tool.blur" = "Làm mờ che thông tin";
 "annotator.tool.number" = "Đánh số";
+"annotator.tool.crop" = "Cắt ảnh";
 "annotator.undo" = "Hoàn tác";
 "annotator.redo" = "Làm lại";
 "annotator.copied" = "Đã copy!";

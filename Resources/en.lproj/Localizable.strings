@@ -53,6 +53,7 @@
 "annotator.tool.text" = "Text";
 "annotator.tool.blur" = "Blur / Pixelate";
 "annotator.tool.number" = "Numbering";
+"annotator.tool.crop" = "Crop";
 "annotator.undo" = "Undo";
 "annotator.redo" = "Redo";
 "annotator.copied" = "Copied!";

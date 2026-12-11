@@ -99,6 +99,18 @@ final class ClipboardManager: ObservableObject {
         }
     }
 
+    /// Sends a synthetic Cmd+V into the previously frontmost app without
+    /// touching the clipboard. Used by "Copy & Done" so the just-copied
+    /// image pastes straight into the target app like Win+V on Windows.
+    func autoPaste() {
+        guard Self.hasAccessibilityPermission() else { return }
+        Task { @MainActor in
+            let pid = await Self.waitForTargetPID()
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            Self.simulateCmdV(toPID: pid)
+        }
+    }
+
     func pasteMultiple(_ items: [HistoryItem], separator: String = "\n", onBeforePaste: (() -> Void)? = nil) {
         guard !items.isEmpty else { return }
         if items.count == 1 {
@@ -170,7 +182,8 @@ final class ClipboardManager: ObservableObject {
     @MainActor
     private static func waitForTargetPID() async -> pid_t? {
         let ownBundleID = Bundle.main.bundleIdentifier
-        for _ in 0..<20 {
+        // 40 × 50ms = 2s: covers the annotator's ~1s close delay plus slack.
+        for _ in 0..<40 {
             if let app = NSWorkspace.shared.frontmostApplication,
                app.bundleIdentifier != ownBundleID {
                 return app.processIdentifier
