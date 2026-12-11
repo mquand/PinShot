@@ -1,0 +1,468 @@
+import AppKit
+import CoreImage
+import SwiftUI
+
+enum AnnotationTool: String, CaseIterable, Identifiable {
+    case arrow
+    case rect
+    case text
+    case pixelate
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .arrow: return "arrow.up.right"
+        case .rect: return "rectangle"
+        case .text: return "textformat"
+        case .pixelate: return "eye.slash"
+        }
+    }
+
+    var labelKey: String {
+        switch self {
+        case .arrow: return "annotator.tool.arrow"
+        case .rect: return "annotator.tool.rect"
+        case .text: return "annotator.tool.text"
+        case .pixelate: return "annotator.tool.blur"
+        }
+    }
+}
+
+struct AnnotationShape: Identifiable, Equatable {
+    let id = UUID()
+    let tool: AnnotationTool
+    var start: CGPoint // normalized 0...1
+    var end: CGPoint   // normalized 0...1
+    var color: CodableColor
+    var lineWidth: CGFloat
+    var text: String = ""
+}
+
+struct CodableColor: Equatable {
+    var r: CGFloat
+    var g: CGFloat
+    var b: CGFloat
+
+    var nsColor: NSColor { NSColor(calibratedRed: r, green: g, blue: b, alpha: 1.0) }
+    var swiftUIColor: Color { Color(nsColor: nsColor) }
+
+    static let presets: [CodableColor] = [
+        CodableColor(r: 0.96, g: 0.26, b: 0.21), // Red
+        CodableColor(r: 0.98, g: 0.55, b: 0.14), // Orange
+        CodableColor(r: 0.98, g: 0.80, b: 0.15), // Yellow
+        CodableColor(r: 0.20, g: 0.78, b: 0.35), // Green
+        CodableColor(r: 0.18, g: 0.56, b: 0.98)  // Blue
+    ]
+}
+
+@MainActor
+final class AnnotatorWindowController {
+    private var windows: [UUID: NSWindow] = [:]
+
+    func open(item: HistoryItem, store: HistoryStore, clipboard: ClipboardManager) {
+        if let existing = windows[item.id] {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        guard let image = store.loadFullImage(for: item) else { return }
+
+        let view = AnnotatorView(
+            item: item,
+            baseImage: image,
+            store: store,
+            clipboard: clipboard,
+            onClose: { [weak self] in
+                self?.windows[item.id]?.close()
+                self?.windows.removeValue(forKey: item.id)
+            }
+        )
+
+        let hosting = NSHostingController(rootView: view)
+        let imgSize = image.size
+        let maxW: CGFloat = 920
+        let maxH: CGFloat = 680
+        let scale = min(1.0, min(maxW / max(1, imgSize.width), maxH / max(1, imgSize.height)))
+        let winW = max(560, imgSize.width * scale + 32)
+        let winH = max(420, imgSize.height * scale + 110)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = L("annotator.window_title")
+        window.contentViewController = hosting
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        windows[item.id] = window
+    }
+}
+
+struct AnnotatorView: View {
+    let item: HistoryItem
+    let baseImage: NSImage
+    @ObservedObject var store: HistoryStore
+    @ObservedObject var clipboard: ClipboardManager
+    let onClose: () -> Void
+
+    @State private var selectedTool: AnnotationTool = .arrow
+    @State private var selectedColor: CodableColor = CodableColor.presets[0]
+    @State private var lineWidth: CGFloat = 4
+    @State private var shapes: [AnnotationShape] = []
+    @State private var redoStack: [AnnotationShape] = []
+    @State private var activeShape: AnnotationShape?
+    @State private var pendingTextPoint: CGPoint?
+    @State private var textInput: String = ""
+    @State private var copiedToast = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Divider()
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                GeometryReader { geo in
+                    let fitted = fittedRect(for: baseImage.size, in: geo.size)
+                    ZStack(alignment: .topLeading) {
+                        Image(nsImage: baseImage)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: fitted.width, height: fitted.height)
+
+                        Canvas { context, size in
+                            for shape in shapes + (activeShape.map { [$0] } ?? []) {
+                                drawShape(shape, in: &context, size: size)
+                            }
+                        }
+                        .frame(width: fitted.width, height: fitted.height)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let s = normalize(value.startLocation, in: fitted.size)
+                                    let e = normalize(value.location, in: fitted.size)
+                                    if selectedTool == .text {
+                                        return
+                                    }
+                                    activeShape = AnnotationShape(
+                                        tool: selectedTool,
+                                        start: s,
+                                        end: e,
+                                        color: selectedColor,
+                                        lineWidth: lineWidth
+                                    )
+                                }
+                                .onEnded { value in
+                                    if selectedTool == .text {
+                                        pendingTextPoint = normalize(value.location, in: fitted.size)
+                                        textInput = ""
+                                        return
+                                    }
+                                    if let finished = activeShape {
+                                        let dx = abs(finished.end.x - finished.start.x)
+                                        let dy = abs(finished.end.y - finished.start.y)
+                                        if dx > 0.005 || dy > 0.005 {
+                                            shapes.append(finished)
+                                            redoStack.removeAll()
+                                        }
+                                    }
+                                    activeShape = nil
+                                }
+                        )
+                    }
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                }
+                .padding(16)
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { pendingTextPoint != nil },
+            set: { if !$0 { pendingTextPoint = nil } }
+        )) {
+            VStack(spacing: 12) {
+                Text(L("annotator.text_prompt"))
+                    .font(.headline)
+                TextField(L("annotator.text_placeholder"), text: $textInput)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 260)
+                    .onSubmit { commitText() }
+                HStack {
+                    Button(L("common.cancel")) { pendingTextPoint = nil }
+                    Spacer()
+                    Button(L("common.add")) { commitText() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(18)
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 10) {
+            ForEach(AnnotationTool.allCases) { tool in
+                Button {
+                    selectedTool = tool
+                } label: {
+                    Image(systemName: tool.systemImage)
+                        .frame(width: 26, height: 24)
+                }
+                .buttonStyle(.bordered)
+                .tint(selectedTool == tool ? .accentColor : .secondary)
+                .help(L(tool.labelKey))
+            }
+
+            Divider().frame(height: 20)
+
+            ForEach(Array(CodableColor.presets.enumerated()), id: \.offset) { _, color in
+                Circle()
+                    .fill(color.swiftUIColor)
+                    .frame(width: 16, height: 16)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.primary, lineWidth: selectedColor == color ? 2 : 0)
+                            .padding(-2)
+                    )
+                    .onTapGesture { selectedColor = color }
+            }
+
+            Divider().frame(height: 20)
+
+            Button {
+                if let last = shapes.popLast() {
+                    redoStack.append(last)
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .disabled(shapes.isEmpty)
+            .help(L("annotator.undo"))
+
+            Button {
+                if let next = redoStack.popLast() {
+                    shapes.append(next)
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .disabled(redoStack.isEmpty)
+            .help(L("annotator.redo"))
+
+            Spacer()
+
+            if copiedToast {
+                Text(L("annotator.copied"))
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
+
+            Button(L("annotator.save_as")) {
+                saveAs()
+            }
+
+            Button(L("annotator.copy_done")) {
+                copyAndSaveInHistory()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func commitText() {
+        guard let pt = pendingTextPoint else { return }
+        let trimmed = textInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            shapes.append(AnnotationShape(
+                tool: .text,
+                start: pt,
+                end: pt,
+                color: selectedColor,
+                lineWidth: lineWidth,
+                text: trimmed
+            ))
+            redoStack.removeAll()
+        }
+        pendingTextPoint = nil
+    }
+
+    private func fittedRect(for imageSize: CGSize, in container: CGSize) -> CGRect {
+        let scale = min(container.width / max(1, imageSize.width),
+                        container.height / max(1, imageSize.height))
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        return CGRect(x: 0, y: 0, width: w, height: h)
+    }
+
+    private func normalize(_ pt: CGPoint, in size: CGSize) -> CGPoint {
+        CGPoint(
+            x: min(1, max(0, pt.x / max(1, size.width))),
+            y: min(1, max(0, pt.y / max(1, size.height)))
+        )
+    }
+
+    private func drawShape(_ shape: AnnotationShape, in context: inout GraphicsContext, size: CGSize) {
+        let p1 = CGPoint(x: shape.start.x * size.width, y: shape.start.y * size.height)
+        let p2 = CGPoint(x: shape.end.x * size.width, y: shape.end.y * size.height)
+        let color = shape.color.swiftUIColor
+
+        switch shape.tool {
+        case .rect:
+            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+            context.stroke(Path(roundedRect: rect, cornerRadius: 4),
+                           with: .color(color),
+                           lineWidth: shape.lineWidth)
+        case .arrow:
+            var path = Path()
+            path.move(to: p1)
+            path.addLine(to: p2)
+            let angle = atan2(p2.y - p1.y, p2.x - p1.x)
+            let headLen: CGFloat = 14 + shape.lineWidth
+            let a1 = angle + .pi * 0.82
+            let a2 = angle - .pi * 0.82
+            path.move(to: p2)
+            path.addLine(to: CGPoint(x: p2.x + cos(a1) * headLen, y: p2.y + sin(a1) * headLen))
+            path.move(to: p2)
+            path.addLine(to: CGPoint(x: p2.x + cos(a2) * headLen, y: p2.y + sin(a2) * headLen))
+            context.stroke(path, with: .color(color),
+                           style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
+        case .pixelate:
+            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+            context.fill(Path(rect), with: .color(Color.black.opacity(0.65)))
+            context.stroke(Path(rect), with: .color(.white.opacity(0.6)), lineWidth: 1)
+        case .text:
+            let text = Text(shape.text)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(color)
+            context.draw(text, at: p1, anchor: .center)
+        }
+    }
+
+    private func renderFlattenedPNG() -> Data? {
+        let size = baseImage.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        guard let cgBase = baseImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+
+        let w = cgBase.width
+        let h = cgBase.height
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        let fullRect = CGRect(x: 0, y: 0, width: w, height: h)
+        ctx.draw(cgBase, in: fullRect)
+
+        // Flip to top-left origin so normalized coordinates match SwiftUI Canvas
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+
+        let scaleFactor = CGFloat(w) / max(1, size.width)
+        let ciContext = CIContext()
+
+        for shape in shapes {
+            let p1 = CGPoint(x: shape.start.x * CGFloat(w), y: shape.start.y * CGFloat(h))
+            let p2 = CGPoint(x: shape.end.x * CGFloat(w), y: shape.end.y * CGFloat(h))
+            let lw = shape.lineWidth * scaleFactor
+
+            switch shape.tool {
+            case .rect:
+                let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                                  width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+                ctx.setStrokeColor(shape.color.nsColor.cgColor)
+                ctx.setLineWidth(lw)
+                let path = CGPath(roundedRect: rect, cornerWidth: 4 * scaleFactor, cornerHeight: 4 * scaleFactor, transform: nil)
+                ctx.addPath(path)
+                ctx.strokePath()
+            case .arrow:
+                ctx.setStrokeColor(shape.color.nsColor.cgColor)
+                ctx.setLineWidth(lw)
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.beginPath()
+                ctx.move(to: p1)
+                ctx.addLine(to: p2)
+                let angle = atan2(p2.y - p1.y, p2.x - p1.x)
+                let headLen = (14 + shape.lineWidth) * scaleFactor
+                let a1 = angle + .pi * 0.82
+                let a2 = angle - .pi * 0.82
+                ctx.move(to: p2)
+                ctx.addLine(to: CGPoint(x: p2.x + cos(a1) * headLen, y: p2.y + sin(a1) * headLen))
+                ctx.move(to: p2)
+                ctx.addLine(to: CGPoint(x: p2.x + cos(a2) * headLen, y: p2.y + sin(a2) * headLen))
+                ctx.strokePath()
+            case .pixelate:
+                let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                                  width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+                // Convert back to CoreImage bottom-left coords
+                let ciRect = CGRect(x: rect.minX, y: CGFloat(h) - rect.maxY, width: rect.width, height: rect.height)
+                let ciImage = CIImage(cgImage: cgBase).cropped(to: ciRect)
+                if let filter = CIFilter(name: "CIPixellate") {
+                    filter.setValue(ciImage, forKey: kCIInputImageKey)
+                    filter.setValue(max(12.0, 18.0 * scaleFactor), forKey: kCIInputScaleKey)
+                    if let output = filter.outputImage?.cropped(to: ciRect),
+                       let pixCG = ciContext.createCGImage(output, from: ciRect) {
+                        ctx.saveGState()
+                        ctx.translateBy(x: 0, y: CGFloat(h))
+                        ctx.scaleBy(x: 1, y: -1)
+                        ctx.draw(pixCG, in: ciRect)
+                        ctx.restoreGState()
+                    }
+                }
+            case .text:
+                let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = nsCtx
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 16 * scaleFactor, weight: .bold),
+                    .foregroundColor: shape.color.nsColor
+                ]
+                let attrStr = NSAttributedString(string: shape.text, attributes: attrs)
+                let tSize = attrStr.size()
+                attrStr.draw(at: CGPoint(x: p1.x - tSize.width / 2, y: p1.y - tSize.height / 2))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+
+        ctx.restoreGState()
+        guard let outCG = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: outCG)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    private func copyAndSaveInHistory() {
+        guard let pngData = renderFlattenedPNG() else { return }
+        if !shapes.isEmpty {
+            store.updateImage(id: item.id, pngData: pngData)
+        }
+        clipboard.copyImageDataSuppressingHistory(pngData)
+        copiedToast = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            onClose()
+        }
+    }
+
+    private func saveAs() {
+        guard let pngData = renderFlattenedPNG() else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "PinShot-\(Int(Date().timeIntervalSince1970)).png"
+        if panel.runModal() == .OK, let url = panel.url {
+            try? pngData.write(to: url, options: .atomic)
+        }
+    }
+}

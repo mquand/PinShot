@@ -1,0 +1,49 @@
+"history.screenshot_prefix" = "Ảnh chụp";
+"history.image_prefix" = "Hình ảnh";
+
+"menu.screenshot_region" = "Chụp màn hình (1 nút)";
+"menu.screenshot_fullscreen" = "Chụp toàn màn hình";
+"menu.open_clipboard" = "Lịch sử Clipboard";
+"menu.recent" = "Gần đây";
+"menu.clear_unpinned" = "Xóa mục chưa ghim";
+"menu.empty" = "Chưa có lịch sử copy hay ảnh chụp.";
+"menu.auto_annotator" = "Mở trình vẽ ngay sau khi chụp";
+"menu.launch_at_login" = "Khởi động cùng macOS";
+"menu.language" = "Ngôn ngữ";
+"menu.lang_system" = "Theo hệ thống";
+"menu.check_updates" = "Kiểm tra cập nhật";
+"menu.quit" = "Thoát PinShot";
+
+"panel.title" = "Clipboard & Ảnh chụp";
+"panel.search_placeholder" = "Tìm trong lịch sử…";
+"panel.filter.all" = "Tất cả";
+"panel.filter.text" = "Văn bản";
+"panel.filter.image" = "Ảnh";
+"panel.accessibility_hint" = "Cấp quyền Trợ năng để tự động dán.";
+"panel.grant" = "Cấp quyền";
+"panel.empty" = "Không có mục nào phù hợp.";
+"panel.clear_selection" = "Bỏ chọn";
+"panel.paste_selected" = "Dán %d mục";
+"panel.pinned" = "Đã ghim";
+"panel.edit_image" = "Vẽ chú thích ảnh";
+
+"annotator.window_title" = "Chỉnh sửa ảnh PinShot";
+"annotator.tool.arrow" = "Mũi tên";
+"annotator.tool.rect" = "Khung chữ nhật";
+"annotator.tool.text" = "Thêm chữ";
+"annotator.tool.blur" = "Làm mờ che thông tin";
+"annotator.undo" = "Hoàn tác";
+"annotator.redo" = "Làm lại";
+"annotator.copied" = "Đã copy!";
+"annotator.save_as" = "Lưu file…";
+"annotator.copy_done" = "Copy & Xong";
+"annotator.text_prompt" = "Thêm chú thích chữ";
+"annotator.text_placeholder" = "Nhập nội dung…";
+
+"common.cancel" = "Hủy";
+"common.add" = "Thêm";
+
+"updater.checking" = "Đang kiểm tra cập nhật…";
+"updater.up_to_date" = "Bạn đang dùng phiên bản mới nhất.";
+"updater.available" = "Đã có phiên bản %@ trên GitHub.";
+"updater.error" = "Không thể kiểm tra cập nhật.";

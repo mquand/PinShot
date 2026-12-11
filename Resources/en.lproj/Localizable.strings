@@ -1,0 +1,49 @@
+"history.screenshot_prefix" = "Screenshot";
+"history.image_prefix" = "Image";
+
+"menu.screenshot_region" = "Screenshot (1-Click)";
+"menu.screenshot_fullscreen" = "Capture Fullscreen";
+"menu.open_clipboard" = "Clipboard History";
+"menu.recent" = "Recent";
+"menu.clear_unpinned" = "Clear Unpinned";
+"menu.empty" = "No clipboard or screenshot history yet.";
+"menu.auto_annotator" = "Open editor after screenshot";
+"menu.launch_at_login" = "Launch at Login";
+"menu.language" = "Language";
+"menu.lang_system" = "System";
+"menu.check_updates" = "Check for Updates";
+"menu.quit" = "Quit PinShot";
+
+"panel.title" = "Clipboard & Shots";
+"panel.search_placeholder" = "Search history…";
+"panel.filter.all" = "All";
+"panel.filter.text" = "Text";
+"panel.filter.image" = "Images";
+"panel.accessibility_hint" = "Grant Accessibility to auto-paste.";
+"panel.grant" = "Grant";
+"panel.empty" = "No matching items.";
+"panel.clear_selection" = "Clear selection";
+"panel.paste_selected" = "Paste %d items";
+"panel.pinned" = "Pinned";
+"panel.edit_image" = "Annotate image";
+
+"annotator.window_title" = "PinShot Editor";
+"annotator.tool.arrow" = "Arrow";
+"annotator.tool.rect" = "Rectangle";
+"annotator.tool.text" = "Text";
+"annotator.tool.blur" = "Blur / Pixelate";
+"annotator.undo" = "Undo";
+"annotator.redo" = "Redo";
+"annotator.copied" = "Copied!";
+"annotator.save_as" = "Save As…";
+"annotator.copy_done" = "Copy & Done";
+"annotator.text_prompt" = "Add Text";
+"annotator.text_placeholder" = "Enter annotation…";
+
+"common.cancel" = "Cancel";
+"common.add" = "Add";
+
+"updater.checking" = "Checking for updates…";
+"updater.up_to_date" = "You're on the latest version.";
+"updater.available" = "Version %@ is available on GitHub.";
+"updater.error" = "Could not check for updates.";

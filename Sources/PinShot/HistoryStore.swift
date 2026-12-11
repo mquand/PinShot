@@ -1,0 +1,244 @@
+import AppKit
+import CryptoKit
+import Foundation
+import SwiftUI
+
+enum HistoryItemType: String, Codable {
+    case text
+    case image
+}
+
+struct HistoryItem: Identifiable, Codable, Equatable {
+    let id: UUID
+    let type: HistoryItemType
+    var text: String?
+    var imageFilename: String?
+    var contentHash: String?
+    let createdAt: Date
+    var isPinned: Bool
+    var isScreenshot: Bool
+
+    var singleLinePreview: String {
+        switch type {
+        case .text:
+            let raw = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let collapsed = raw.replacingOccurrences(of: "\n", with: " ")
+            if collapsed.count > 120 {
+                return String(collapsed.prefix(120)) + "…"
+            }
+            return collapsed
+        case .image:
+            let fmt = DateFormatter()
+            fmt.dateFormat = "HH:mm:ss"
+            let prefix = isScreenshot ? L("history.screenshot_prefix") : L("history.image_prefix")
+            return "\(prefix) · \(fmt.string(from: createdAt))"
+        }
+    }
+}
+
+@MainActor
+final class HistoryStore: ObservableObject {
+    @Published private(set) var items: [HistoryItem] = []
+    @AppStorage("maxHistoryItems") var maxItems: Int = 100
+
+    private let appSupportDir: URL
+    private let imagesDir: URL
+    private let indexURL: URL
+    private let thumbCache = NSCache<NSString, NSImage>()
+
+    init() {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        appSupportDir = base.appendingPathComponent("PinShot", isDirectory: true)
+        imagesDir = appSupportDir.appendingPathComponent("images", isDirectory: true)
+        indexURL = appSupportDir.appendingPathComponent("history.json")
+        thumbCache.countLimit = 80
+
+        try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+        loadFromDisk()
+    }
+
+    func addText(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let hash = sha256Hex(Data(text.utf8))
+        if let first = items.first, first.type == .text, first.contentHash == hash {
+            return
+        }
+
+        // Move duplicate unpinned item to top instead of duplicating
+        if let existingIdx = items.firstIndex(where: { $0.type == .text && $0.contentHash == hash && !$0.isPinned }) {
+            let existing = items.remove(at: existingIdx)
+            let refreshed = HistoryItem(
+                id: existing.id,
+                type: .text,
+                text: text,
+                imageFilename: nil,
+                contentHash: hash,
+                createdAt: Date(),
+                isPinned: false,
+                isScreenshot: false
+            )
+            items.insert(refreshed, at: 0)
+            saveToDisk()
+            return
+        }
+
+        let item = HistoryItem(
+            id: UUID(),
+            type: .text,
+            text: text,
+            imageFilename: nil,
+            contentHash: hash,
+            createdAt: Date(),
+            isPinned: false,
+            isScreenshot: false
+        )
+        items.insert(item, at: 0)
+        pruneIfNeeded()
+        saveToDisk()
+    }
+
+    @discardableResult
+    func addImageData(_ pngData: Data, isScreenshot: Bool) -> HistoryItem? {
+        let hash = sha256Hex(pngData)
+        if let first = items.first, first.type == .image, first.contentHash == hash {
+            return first
+        }
+
+        let id = UUID()
+        let filename = "\(id.uuidString).png"
+        let fileURL = imagesDir.appendingPathComponent(filename)
+        do {
+            try pngData.write(to: fileURL, options: .atomic)
+        } catch {
+            return nil
+        }
+
+        let item = HistoryItem(
+            id: id,
+            type: .image,
+            text: nil,
+            imageFilename: filename,
+            contentHash: hash,
+            createdAt: Date(),
+            isPinned: false,
+            isScreenshot: isScreenshot
+        )
+        items.insert(item, at: 0)
+        pruneIfNeeded()
+        saveToDisk()
+        return item
+    }
+
+    func updateImage(id: UUID, pngData: Data) {
+        guard let idx = items.firstIndex(where: { $0.id == id }),
+              let filename = items[idx].imageFilename else { return }
+        let fileURL = imagesDir.appendingPathComponent(filename)
+        try? pngData.write(to: fileURL, options: .atomic)
+        items[idx].contentHash = sha256Hex(pngData)
+        thumbCache.removeObject(forKey: id.uuidString as NSString)
+        saveToDisk()
+        objectWillChange.send()
+    }
+
+    func imageURL(for item: HistoryItem) -> URL? {
+        guard let filename = item.imageFilename else { return nil }
+        return imagesDir.appendingPathComponent(filename)
+    }
+
+    func loadFullImage(for item: HistoryItem) -> NSImage? {
+        guard let url = imageURL(for: item) else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
+    func thumbnail(for item: HistoryItem, maxSide: CGFloat = 140) -> NSImage? {
+        let key = item.id.uuidString as NSString
+        if let cached = thumbCache.object(forKey: key) {
+            return cached
+        }
+        guard let url = imageURL(for: item),
+              let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxSide * 2)
+        ]
+        guard let cgThumb = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        let nsThumb = NSImage(cgImage: cgThumb, size: NSSize(width: cgThumb.width / 2, height: cgThumb.height / 2))
+        thumbCache.setObject(nsThumb, forKey: key)
+        return nsThumb
+    }
+
+    func togglePin(id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].isPinned.toggle()
+        saveToDisk()
+    }
+
+    func delete(id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        let removed = items.remove(at: idx)
+        removeImageFile(for: removed)
+        saveToDisk()
+    }
+
+    func clearUnpinned() {
+        let toRemove = items.filter { !$0.isPinned }
+        items.removeAll { !$0.isPinned }
+        for item in toRemove {
+            removeImageFile(for: item)
+        }
+        saveToDisk()
+    }
+
+    var sortedItems: [HistoryItem] {
+        let pinned = items.filter { $0.isPinned }
+        let unpinned = items.filter { !$0.isPinned }
+        return pinned + unpinned
+    }
+
+    private func pruneIfNeeded() {
+        let limit = max(10, maxItems)
+        var unpinnedCount = items.filter { !$0.isPinned }.count
+        while unpinnedCount > limit {
+            if let lastUnpinnedIdx = items.lastIndex(where: { !$0.isPinned }) {
+                let removed = items.remove(at: lastUnpinnedIdx)
+                removeImageFile(for: removed)
+                unpinnedCount -= 1
+            } else {
+                break
+            }
+        }
+    }
+
+    private func removeImageFile(for item: HistoryItem) {
+        thumbCache.removeObject(forKey: item.id.uuidString as NSString)
+        if let url = imageURL(for: item) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func loadFromDisk() {
+        guard let data = try? Data(contentsOf: indexURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let decoded = try? decoder.decode([HistoryItem].self, from: data) {
+            items = decoded
+        }
+    }
+
+    private func saveToDisk() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(items) {
+            try? data.write(to: indexURL, options: .atomic)
+        }
+    }
+
+    private func sha256Hex(_ data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}

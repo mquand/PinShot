@@ -1,0 +1,67 @@
+name: Build & Release
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build PinShot.app
+        run: |
+          chmod +x scripts/build-app.sh
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_NAME" == "main" ]]; then
+            VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          fi
+          bash scripts/build-app.sh "$VERSION"
+
+      - name: Package zip + dmg
+        run: |
+          mkdir -p dist build/dmg
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [[ "$TAG_NAME" == "main" ]]; then
+            TAG_NAME="v0.1.${GITHUB_RUN_NUMBER}"
+          fi
+          ditto -c -k --keepParent build/PinShot.app "dist/PinShot-${TAG_NAME}.zip"
+          cp -R build/PinShot.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create \
+            -volname "PinShot" \
+            -srcfolder build/dmg \
+            -ov -format UDZO \
+            "dist/PinShot-${TAG_NAME}.dmg"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinShot-${{ github.run_number }}
+          path: |
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.zip dist/*.dmg --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.zip dist/*.dmg \
+              --title "PinShot ${GITHUB_REF_NAME}" \
+              --generate-notes \
+              --latest
+          fi
