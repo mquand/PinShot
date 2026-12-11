@@ -26,7 +26,8 @@
   - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
 - **Siêu nhẹ & ít RAM:** Native Swift (SwiftUI + AppKit), build bằng `swiftc` không cần Xcode, ảnh lưu ra đĩa (`~/Library/Application Support/PinShot/`) và chỉ cache thumbnail nhỏ trong RAM.
 - **Tùy chỉnh phím tắt, Đa ngôn ngữ (Việt/Anh) & Khởi động cùng macOS.**
-- **Cập nhật trong app:** menu tự kiểm tra bản mới, tải sẵn file `.dmg` vào Downloads và mở để cài, không cần vào GitHub.
+- **Cửa sổ Cài đặt riêng:** phím tắt, quyền hệ thống, cập nhật, gỡ cài đặt và xoá lịch sử gom về một chỗ.
+- **Cập nhật trong app:** tự kiểm tra bản mới, tải `.dmg`, cài đè rồi tự mở lại bản mới. Không cần thoát app bằng tay.
 
 ### Cài đặt & Thiết lập lần đầu (Bắt buộc)
 
@@ -48,6 +49,7 @@
    - **macOS 15 trở lên:** macOS có thể hỏi lại quyền Ghi màn hình định kỳ (khoảng mỗi tháng) hoặc sau mỗi lần cập nhật app. Nếu công tắc đang bật mà vẫn bị hỏi, hãy tắt rồi bật lại quyền, sau đó thoát và mở lại PinShot.
    - **Luôn chạy app từ `/Applications`:** macOS gắn quyền theo cả đường dẫn lẫn chữ ký. Mở PinShot trực tiếp từ file `.dmg` hoặc thư mục Downloads sẽ khiến hệ thống chạy app ở vị trí tạm và quên quyền sau mỗi lần mở.
    - Từ **v0.3.3**, bản build dùng chữ ký có designated requirement cố định (`com.pinshot.app`) nên quyền được giữ qua các lần cập nhật. Khi cài v0.3.3 lần đầu vẫn cần cấp quyền lại một lần.
+   - **Tự cập nhật chỉ chạy khi app nằm trong `/Applications`.** App tải bản mới, thay thế bundle đang chạy rồi tự mở lại; nếu không ghi được vào thư mục app, PinShot mở sẵn file `.dmg` để bạn kéo tay.
 
 3. **Tùy chỉnh nhanh sau khi mở:**
    - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F` theo thói quen.
@@ -65,7 +67,8 @@
   - **Multi-Paste:** Select multiple items to paste at once (text items are joined and pasted together; image/mixed selections are pasted sequentially).
 - **Lightweight & Low RAM:** Pure native Swift (SwiftUI + AppKit), built directly with `swiftc` (no Xcode required). Full-res images live on disk (`~/Library/Application Support/PinShot/`), keeping only small thumbnails in RAM.
 - **Customizable Shortcuts, VI/EN Localization & Launch at Login.**
-- **In-app updates:** the menu checks for new builds, downloads the `.dmg` to Downloads and opens it, no GitHub trip required.
+- **Dedicated Settings window:** shortcuts, system permissions, updates, uninstall and history cleanup in one place.
+- **In-app updates:** checks for new builds, downloads the `.dmg`, replaces the installed app and reopens the new version. No manual quit needed.
 
 ### Installation & First-Time Setup
 
@@ -87,6 +90,7 @@
    - **macOS 15 and later:** macOS may ask you to re-approve Screen Recording periodically (about once a month) or after each app update. If the switch is already on but macOS still asks, toggle it off and on again, then quit and reopen PinShot.
    - **Always run the app from `/Applications`:** macOS binds permissions to both the path and the signature. Launching PinShot from the `.dmg` or the Downloads folder makes macOS run it from a temporary location and forget the grants.
    - Starting with **v0.3.3**, builds carry a fixed designated requirement (`com.pinshot.app`), so permissions survive future updates. You still need to grant them once when installing v0.3.3.
+   - **Automatic updates require the app to live in `/Applications`.** PinShot downloads the new build, swaps the running bundle and reopens itself; if it cannot write there, it opens the `.dmg` so you can drag it manually.
 
 3. **Optional preferences:**
    - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, and `⌥⇧F`.

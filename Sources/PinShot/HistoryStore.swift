@@ -330,6 +330,14 @@ final class HistoryStore: ObservableObject {
         saveToDisk()
     }
 
+    func clearAll() {
+        items.removeAll()
+        thumbCache.removeAllObjects()
+        try? FileManager.default.removeItem(at: imagesDir)
+        try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+        saveToDisk()
+    }
+
     var sortedItems: [HistoryItem] {
         let pinned = items.filter { $0.isPinned }
         let unpinned = items.filter { !$0.isPinned }

@@ -57,28 +57,37 @@ struct KeyShortcut: Codable, Equatable {
 final class HotkeyManager: ObservableObject {
     @Published var clipboardShortcut: KeyShortcut {
         didSet {
+            guard !isReverting else { return }
             save(clipboardShortcut, key: "hotkey.clipboard")
-            if didStart { registerHotKeys() }
+            if didStart { reregister(changedId: 1) }
         }
     }
     @Published var screenshotShortcut: KeyShortcut {
         didSet {
+            guard !isReverting else { return }
             save(screenshotShortcut, key: "hotkey.screenshot")
-            if didStart { registerHotKeys() }
+            if didStart { reregister(changedId: 2) }
         }
     }
     @Published var fullscreenShortcut: KeyShortcut {
         didSet {
+            guard !isReverting else { return }
             save(fullscreenShortcut, key: "hotkey.fullscreen")
-            if didStart { registerHotKeys() }
+            if didStart { reregister(changedId: 3) }
         }
     }
+
+    /// Non-nil when the last shortcut change could not be registered, so the
+    /// settings screen can explain why the recording was rejected.
+    @Published var registrationError: String?
 
     var isRecording = false
 
     private var hotKeyRefs: [EventHotKeyRef] = []
+    private var appliedShortcuts: [UInt32: KeyShortcut] = [:]
     private var eventHandler: EventHandlerRef?
     private var didStart = false
+    private var isReverting = false
     private var onClipboard: (() -> Void)?
     private var onScreenshot: (() -> Void)?
     private var onFullscreen: (() -> Void)?
@@ -141,9 +150,26 @@ final class HotkeyManager: ObservableObject {
     }
 
     func resetDefaults() {
+        isReverting = false
         clipboardShortcut = .defaultClipboard
         screenshotShortcut = .defaultScreenshot
         fullscreenShortcut = .defaultFullscreen
+        registrationError = nil
+    }
+
+    /// Called by the shortcut recorder: hotkeys must be unregistered while
+    /// recording, otherwise Carbon eats the key combo before the app sees it.
+    func beginRecording() {
+        guard !isRecording else { return }
+        isRecording = true
+        registrationError = nil
+        unregisterHotKeys()
+    }
+
+    func endRecording() {
+        guard isRecording else { return }
+        isRecording = false
+        if didStart { registerHotKeys() }
     }
 
     func fire(id: UInt32) {
@@ -156,7 +182,8 @@ final class HotkeyManager: ObservableObject {
         }
     }
 
-    private func registerHotKeys() {
+    @discardableResult
+    private func registerHotKeys() -> Set<UInt32> {
         unregisterHotKeys()
 
         let shortcuts: [(UInt32, KeyShortcut)] = [
@@ -165,6 +192,7 @@ final class HotkeyManager: ObservableObject {
             (3, fullscreenShortcut)
         ]
 
+        var failed = Set<UInt32>()
         for (id, shortcut) in shortcuts {
             var ref: EventHotKeyRef?
             let hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
@@ -178,7 +206,41 @@ final class HotkeyManager: ObservableObject {
             )
             if status == noErr, let ref {
                 hotKeyRefs.append(ref)
+                appliedShortcuts[id] = shortcut
+            } else {
+                failed.insert(id)
             }
+        }
+        return failed
+    }
+
+    private func reregister(changedId: UInt32) {
+        let attempted = shortcut(for: changedId)
+        let failed = registerHotKeys()
+        guard failed.contains(changedId), let previous = appliedShortcuts[changedId] else {
+            registrationError = nil
+            return
+        }
+
+        // The combo is taken by the system or by another PinShot action. Put the
+        // previous shortcut back so the recorder never leaves a dead hotkey.
+        isReverting = true
+        switch changedId {
+        case 1: clipboardShortcut = previous
+        case 2: screenshotShortcut = previous
+        case 3: fullscreenShortcut = previous
+        default: break
+        }
+        isReverting = false
+        registerHotKeys()
+        registrationError = String(format: L("settings.shortcut_unavailable"), attempted.displayString)
+    }
+
+    private func shortcut(for id: UInt32) -> KeyShortcut {
+        switch id {
+        case 2: return screenshotShortcut
+        case 3: return fullscreenShortcut
+        default: return clipboardShortcut
         }
     }
 
@@ -234,19 +296,27 @@ struct ShortcutRecorderButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-        .onDisappear { stopRecording() }
+        .help(L("settings.shortcut_hint"))
+        .onDisappear { if recording { stopRecording() } }
     }
 
     private func startRecording() {
         recording = true
-        hotkeys.isRecording = true
+        hotkeys.beginRecording()
+        NSApp.activate(ignoringOtherApps: true)
+
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Esc cancels without changing anything.
             if event.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
                 return nil
             }
+
             let mods = event.modifierFlags.intersection([.control, .option, .shift, .command])
-            guard !mods.isEmpty else { return nil }
+            // Require a real modifier so plain typing never becomes a hotkey.
+            let hasTrigger = !mods.intersection([.control, .option, .command]).isEmpty
+            guard hasTrigger else { return nil }
+
             shortcut = KeyShortcut(keyCode: event.keyCode, modifiers: mods)
             stopRecording()
             return nil
@@ -255,7 +325,7 @@ struct ShortcutRecorderButton: View {
 
     private func stopRecording() {
         recording = false
-        hotkeys.isRecording = false
+        hotkeys.endRecording()
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil

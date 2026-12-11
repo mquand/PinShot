@@ -11,6 +11,7 @@ struct PinShotApp: App {
     private let panelController = ClipboardPanelController()
     private let annotatorController = AnnotatorWindowController()
     private let previewController = ScreenshotPreviewController()
+    private let settingsController = SettingsWindowController()
 
     init() {
         let historyStore = HistoryStore()
@@ -67,6 +68,17 @@ struct PinShotApp: App {
                 },
                 onOpenAnnotator: { item in
                     annotatorController.open(item: item, store: store, clipboard: clipboard)
+                },
+                onOpenSettings: { tab in
+                    settingsController.show(tab: tab) {
+                        SettingsView()
+                            .environmentObject(store)
+                            .environmentObject(clipboard)
+                            .environmentObject(screenshot)
+                            .environmentObject(updater)
+                            .environmentObject(hotkeys)
+                            .environmentObject(settingsController.tabState)
+                    }
                 }
             )
             .environmentObject(store)

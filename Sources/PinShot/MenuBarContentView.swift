@@ -1,5 +1,5 @@
 import AppKit
-import ServiceManagement
+import Combine
 import SwiftUI
 
 struct MenuBarContentView: View {
@@ -11,11 +11,12 @@ struct MenuBarContentView: View {
 
     let onOpenClipboardPanel: () -> Void
     let onOpenAnnotator: (HistoryItem) -> Void
+    let onOpenSettings: (SettingsTab) -> Void
 
-    @AppStorage("appLanguage") private var appLanguage = "system"
-    @AppStorage("autoOpenAnnotator") private var autoOpenAnnotator = true
-    @AppStorage("maxHistoryItems") private var maxHistoryItems = 100
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var screenGranted = false
+    @State private var accessibilityGranted = false
+
+    private let permissionTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -24,17 +25,20 @@ struct MenuBarContentView: View {
             permissionSection
             errorSection
             recentSection
-            preferencesSection
-            shortcutsSection
-            Divider()
             updateSection
+            Divider()
+            footer
         }
-        .padding(14)
-        .frame(width: 320)
+        .padding(12)
+        .frame(width: 300)
         .onAppear {
+            refreshPermissions()
             if updater.statusMessage == nil {
                 Task { await updater.checkForUpdates() }
             }
+        }
+        .onReceive(permissionTimer) { _ in
+            refreshPermissions()
         }
     }
 
@@ -42,7 +46,7 @@ struct MenuBarContentView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [Color.accentColor, Color.accentColor.opacity(0.6)],
@@ -50,10 +54,10 @@ struct MenuBarContentView: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .frame(width: 30, height: 30)
+                .frame(width: 28, height: 28)
                 .overlay(
                     Image(systemName: "camera.viewfinder")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
                 )
 
@@ -134,76 +138,24 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var permissionSection: some View {
-        if let warning = installWarning {
-            installWarningChip(warning)
-        }
-
-        if !ScreenshotService.hasScreenPermission() || !ClipboardManager.hasAccessibilityPermission() {
-            VStack(spacing: 5) {
-                if !ScreenshotService.hasScreenPermission() {
-                    permissionChip(
-                        text: L("menu.screen_warning"),
-                        action: { ScreenshotService.requestScreenPermission() },
-                        settings: { ScreenshotService.openScreenSettings() }
-                    )
-                }
-                if !ClipboardManager.hasAccessibilityPermission() {
-                    permissionChip(
-                        text: L("menu.accessibility_warning"),
-                        action: { ClipboardManager.requestAccessibilityPermission() },
-                        settings: { ClipboardManager.openAccessibilitySettings() }
-                    )
-                }
-            }
+        if !screenGranted {
+            permissionChip(
+                text: L("menu.screen_warning"),
+                icon: "camera.viewfinder"
+            )
+        } else if !accessibilityGranted {
+            permissionChip(
+                text: L("menu.accessibility_warning"),
+                icon: "hand.raised"
+            )
         }
     }
 
-    private var installWarning: String? {
-        let path = Bundle.main.bundlePath
-        if path.contains("/AppTranslocation/") {
-            return L("menu.translocated_warning")
-        }
-        if !path.hasPrefix("/Applications/") {
-            return L("menu.not_in_applications")
-        }
-        return nil
-    }
-
-    private func installWarningChip(_ text: String) -> some View {
+    private func permissionChip(text: String, icon: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "shippingbox.fill")
+            Image(systemName: icon)
                 .font(.system(size: 10))
                 .foregroundStyle(.orange)
-
-            Text(text)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-
-            Spacer(minLength: 4)
-
-            Button(L("menu.open_applications")) {
-                NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications"))
-            }
-            .controlSize(.mini)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.orange.opacity(0.1))
-        )
-    }
-
-    private func permissionChip(
-        text: String,
-        action: @escaping () -> Void,
-        settings: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(.yellow)
 
             Text(text)
                 .font(.system(size: 10))
@@ -212,22 +164,17 @@ struct MenuBarContentView: View {
 
             Spacer(minLength: 4)
 
-            Button(L("panel.grant"), action: action)
-                .controlSize(.mini)
-
-            Button(action: settings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 10))
+            Button(L("menu.fix_permissions")) {
+                NSApp.keyWindow?.close()
+                onOpenSettings(.permissions)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help(L("menu.open_settings"))
+            .controlSize(.mini)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.yellow.opacity(0.1))
+                .fill(Color.orange.opacity(0.1))
         )
     }
 
@@ -312,98 +259,10 @@ struct MenuBarContentView: View {
         }
     }
 
-    // MARK: - Preferences
-
-    private var preferencesSection: some View {
-        DisclosureGroup(L("menu.preferences")) {
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle(L("menu.auto_annotator"), isOn: $autoOpenAnnotator)
-                    .font(.system(size: 11))
-
-                HStack(spacing: 8) {
-                    Text(L("menu.max_items"))
-                        .font(.system(size: 11))
-                    Spacer()
-                    TextField("", value: $maxHistoryItems, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 52)
-                    Stepper("", value: $maxHistoryItems, in: 5...2000, step: 5)
-                        .labelsHidden()
-                }
-                .onChange(of: maxHistoryItems) { newValue in
-                    let clamped = min(2000, max(5, newValue))
-                    if clamped != newValue {
-                        maxHistoryItems = clamped
-                    } else {
-                        store.applyHistoryLimit()
-                    }
-                }
-
-                HStack {
-                    Text(L("menu.language"))
-                        .font(.system(size: 11))
-                    Spacer()
-                    Picker("", selection: $appLanguage) {
-                        Text(L("menu.lang_system")).tag("system")
-                        Text("Tiếng Việt").tag("vi")
-                        Text("English").tag("en")
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 110)
-                }
-
-                Toggle(L("menu.launch_at_login"), isOn: $launchAtLogin)
-                    .font(.system(size: 11))
-                    .onChange(of: launchAtLogin) { enabled in
-                        if enabled {
-                            try? SMAppService.mainApp.register()
-                        } else {
-                            try? SMAppService.mainApp.unregister()
-                        }
-                    }
-            }
-            .padding(.top, 6)
-        }
-        .font(.system(size: 11))
-    }
-
-    private var shortcutsSection: some View {
-        DisclosureGroup(L("menu.shortcuts")) {
-            VStack(spacing: 6) {
-                shortcutRow(L("shortcut.clipboard"), $hotkeys.clipboardShortcut)
-                shortcutRow(L("shortcut.screenshot"), $hotkeys.screenshotShortcut)
-                shortcutRow(L("shortcut.fullscreen"), $hotkeys.fullscreenShortcut)
-
-                HStack {
-                    Spacer()
-                    Button(L("shortcut.reset")) {
-                        hotkeys.resetDefaults()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.top, 6)
-        }
-        .font(.system(size: 11))
-    }
-
-    private func shortcutRow(_ title: String, _ shortcut: Binding<KeyShortcut>) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 11))
-            Spacer()
-            ShortcutRecorderButton(shortcut: shortcut)
-        }
-    }
-
     // MARK: - Updates
 
     private var updateSection: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             if updater.hasUpdate, let version = updater.latestVersion {
                 Button {
                     Task { await updater.downloadUpdate() }
@@ -415,57 +274,72 @@ struct MenuBarContentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(updater.isDownloading)
+                .disabled(updater.isBusy)
             }
 
-            HStack(spacing: 6) {
-                Button {
-                    Task { await updater.checkForUpdates() }
-                } label: {
-                    Label(L("menu.check_updates"), systemImage: "arrow.triangle.2.circlepath")
+            if updater.isDownloading || updater.isInstalling {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(updater.statusMessage ?? "")
                         .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .disabled(updater.isChecking)
-
-                if updater.isChecking || updater.isDownloading {
-                    ProgressView()
-                        .controlSize(.mini)
-                }
-
-                Spacer()
-
-                Button {
-                    NSWorkspace.shared.open(updater.releasesPageURL)
-                } label: {
-                    Text(L("updater.open_releases"))
-                        .font(.system(size: 10))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
-                    Image(systemName: "power")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.red.opacity(0.85))
-                .help(L("menu.quit"))
             }
 
-            if let msg = updater.statusMessage {
-                Text(msg)
+            if let message = updater.statusMessage, !updater.hasUpdate, !updater.isDownloading, !updater.isInstalling {
+                Text(message)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
             }
         }
     }
 
+    // MARK: - Footer
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Button {
+                NSApp.keyWindow?.close()
+                onOpenSettings(.general)
+            } label: {
+                Label(L("menu.settings"), systemImage: "gearshape")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button {
+                Task { await updater.checkForUpdates() }
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .disabled(updater.isChecking)
+            .help(L("menu.check_updates"))
+
+            Button {
+                NSApp.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.red.opacity(0.85))
+            .help(L("menu.quit"))
+        }
+    }
+
     // MARK: - Helpers
+
+    private func refreshPermissions() {
+        screenGranted = ScreenshotService.hasScreenPermission()
+        accessibilityGranted = ClipboardManager.hasAccessibilityPermission()
+    }
 
     private func isPermissionError(_ error: ScreenshotError) -> Bool {
         if case .noPermission = error { return true }
@@ -474,7 +348,7 @@ struct MenuBarContentView: View {
 
     private func startCapture(fullscreen: Bool) {
         // Keep the menu open when permission is missing so the warning chip and
-        // the Grant button stay visible.
+        // the settings shortcut stay visible.
         if ScreenshotService.hasScreenPermission() {
             NSApp.keyWindow?.close()
         }
