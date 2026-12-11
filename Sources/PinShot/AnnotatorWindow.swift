@@ -92,11 +92,13 @@ final class AnnotatorWindowController {
         }
 
         let imgSize = image.size
-        let maxW: CGFloat = 920
-        let maxH: CGFloat = 660
+        let maxW: CGFloat = 980
+        let maxH: CGFloat = 680
         let scale = min(1.0, min(maxW / max(1, imgSize.width), maxH / max(1, imgSize.height)))
-        let winW = max(640, imgSize.width * scale + 32)
-        let winH = max(460, imgSize.height * scale + 110)
+        // Wide enough that the whole toolbar fits without scrolling; the
+        // horizontal scroll remains as a fallback for smaller windows.
+        let winW = max(860, imgSize.width * scale + 32)
+        let winH = max(480, imgSize.height * scale + 120)
 
         let view = AnnotatorView(
             item: item,
@@ -125,7 +127,7 @@ final class AnnotatorWindowController {
         window.title = L("annotator.window_title")
         window.contentViewController = hosting
         window.setContentSize(NSSize(width: winW, height: winH))
-        window.minSize = NSSize(width: 640, height: 460)
+        window.minSize = NSSize(width: 720, height: 460)
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
