@@ -38,8 +38,8 @@ final class ClipboardPanelController {
 
         if panel == nil {
             let p = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 400, height: 480),
-                styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView],
+                contentRect: NSRect(x: 0, y: 0, width: 450, height: 550),
+                styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView, .resizable],
                 backing: .buffered,
                 defer: false
             )
@@ -52,6 +52,8 @@ final class ClipboardPanelController {
             p.backgroundColor = .clear
             p.isOpaque = false
             p.hasShadow = true
+            p.minSize = NSSize(width: 400, height: 400)
+            p.maxSize = NSSize(width: 800, height: 1000)
             panel = p
         }
 
@@ -64,8 +66,8 @@ final class ClipboardPanelController {
             ?? NSScreen.main?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let w: CGFloat = 400
-        let h: CGFloat = 480
+        let w: CGFloat = 450
+        let h: CGFloat = 550
         var x = mouse.x - w / 2
         var y = mouse.y - h + 24
         x = max(screenFrame.minX + 12, min(x, screenFrame.maxX - w - 12))
@@ -80,6 +82,7 @@ private enum PanelFilter: String, CaseIterable {
     case all
     case text
     case image
+    case files
 }
 
 struct ClipboardPanelView: View {
@@ -91,20 +94,37 @@ struct ClipboardPanelView: View {
     @State private var searchText = ""
     @State private var filter: PanelFilter = .all
     @State private var selectedIDs: [UUID] = []
+    @FocusState private var focusedItemID: UUID?
+    @State private var isSearchFocused = false
 
     private var filteredItems: [HistoryItem] {
-        store.sortedItems.filter { item in
+        var filtered = store.sortedItems.filter { item in
             switch filter {
             case .all: break
             case .text: if item.type != .text { return false }
             case .image: if item.type != .image { return false }
+            case .files: if item.type != .fileURLs { return false }
             }
             if searchText.isEmpty { return true }
-            if item.type == .text {
-                return (item.text ?? "").localizedCaseInsensitiveContains(searchText)
+            
+            // Fuzzy search
+            let query = searchText.lowercased()
+            let preview = item.singleLinePreview.lowercased()
+            
+            // Simple fuzzy: check if all characters in query appear in order
+            if preview.contains(query) { return true }
+            
+            var queryIndex = query.startIndex
+            for char in preview {
+                if queryIndex < query.endIndex && char == query[queryIndex] {
+                    queryIndex = query.index(after: queryIndex)
+                }
             }
-            return item.singleLinePreview.localizedCaseInsensitiveContains(searchText)
+            return queryIndex == query.endIndex
         }
+        
+        // Limit to 100 for performance
+        return Array(filtered.prefix(100))
     }
 
     var body: some View {
@@ -129,11 +149,14 @@ struct ClipboardPanelView: View {
 
                 TextField(L("panel.search_placeholder"), text: $searchText)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isSearchFocused)
+                    .onAppear { isSearchFocused = true }
 
                 Picker("", selection: $filter) {
                     Text(L("panel.filter.all")).tag(PanelFilter.all)
                     Text(L("panel.filter.text")).tag(PanelFilter.text)
                     Text(L("panel.filter.image")).tag(PanelFilter.image)
+                    Text("Files").tag(PanelFilter.files)
                 }
                 .pickerStyle(.segmented)
             }
@@ -165,23 +188,66 @@ struct ClipboardPanelView: View {
                     .font(.subheadline)
                 Spacer()
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        ForEach(filteredItems) { item in
-                            ClipboardItemRow(
-                                item: item,
-                                store: store,
-                                isSelected: selectedIDs.contains(item.id),
-                                onToggleSelect: { toggleSelection(item.id) },
-                                onPaste: {
-                                    clipboard.pasteItem(item, onBeforePaste: onClose)
-                                },
-                                onAnnotate: { onAnnotate(item) }
-                            )
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 6) {
+                            ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
+                                ClipboardItemRow(
+                                    item: item,
+                                    index: index,
+                                    store: store,
+                                    isSelected: selectedIDs.contains(item.id),
+                                    isFocused: focusedItemID == item.id,
+                                    onToggleSelect: { toggleSelection(item.id) },
+                                    onPaste: {
+                                        clipboard.pasteItem(item, onBeforePaste: onClose)
+                                    },
+                                    onAnnotate: { onAnnotate(item) }
+                                )
+                                .id(item.id)
+                                .onTapGesture {
+                                    focusedItemID = item.id
+                                }
+                            }
+                        }
+                        .padding(10)
+                    }
+                    .onChange(of: focusedItemID) { newID in
+                        if let newID {
+                            withAnimation {
+                                proxy.scrollTo(newID, anchor: .center)
+                            }
                         }
                     }
-                    .padding(10)
                 }
+                .onKeyPress(.downArrow) {
+                    moveSelection(direction: .down)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    moveSelection(direction: .up)
+                    return .handled
+                }
+                .onKeyPress(.return) {
+                    pasteSelected()
+                    return .handled
+                }
+                .onKeyPress(.space) {
+                    if let focused = focusedItemID {
+                        toggleSelection(focused)
+                    }
+                    return .handled
+                }
+                // Quick paste with numbers 1-9
+                .onKeyPress(.one) { quickPaste(index: 0); return .handled }
+                .onKeyPress(.two) { quickPaste(index: 1); return .handled }
+                .onKeyPress(.three) { quickPaste(index: 2); return .handled }
+                .onKeyPress(.four) { quickPaste(index: 3); return .handled }
+                .onKeyPress(.five) { quickPaste(index: 4); return .handled }
+                .onKeyPress(.six) { quickPaste(index: 5); return .handled }
+                .onKeyPress(.seven) { quickPaste(index: 6); return .handled }
+                .onKeyPress(.eight) { quickPaste(index: 7); return .handled }
+                .onKeyPress(.nine) { quickPaste(index: 8); return .handled }
             }
 
             if !selectedIDs.isEmpty {
@@ -213,13 +279,18 @@ struct ClipboardPanelView: View {
                 .background(.ultraThinMaterial)
             }
         }
-        .frame(width: 400, height: 480)
+        .frame(minWidth: 400, idealWidth: 450, minHeight: 400, idealHeight: 550)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.primary.opacity(0.12), lineWidth: 1)
         )
+        .onAppear {
+            if !filteredItems.isEmpty {
+                focusedItemID = filteredItems[0].id
+            }
+        }
     }
 
     private func toggleSelection(_ id: UUID) {
@@ -229,18 +300,69 @@ struct ClipboardPanelView: View {
             selectedIDs.append(id)
         }
     }
+    
+    private func moveSelection(direction: KeyDirection) {
+        guard !filteredItems.isEmpty else { return }
+        
+        if focusedItemID == nil {
+            focusedItemID = filteredItems[0].id
+            return
+        }
+        
+        guard let currentIndex = filteredItems.firstIndex(where: { $0.id == focusedItemID }) else {
+            return
+        }
+        
+        let newIndex: Int
+        switch direction {
+        case .down:
+            newIndex = min(currentIndex + 1, filteredItems.count - 1)
+        case .up:
+            newIndex = max(currentIndex - 1, 0)
+        }
+        
+        focusedItemID = filteredItems[newIndex].id
+    }
+    
+    private func pasteSelected() {
+        guard let focused = focusedItemID,
+              let item = filteredItems.first(where: { $0.id == focused }) else {
+            return
+        }
+        clipboard.pasteItem(item, onBeforePaste: onClose)
+    }
+    
+    private func quickPaste(index: Int) {
+        guard index < filteredItems.count else { return }
+        let item = filteredItems[index]
+        clipboard.pasteItem(item, onBeforePaste: onClose)
+    }
+}
+
+private enum KeyDirection {
+    case up, down
 }
 
 private struct ClipboardItemRow: View {
     let item: HistoryItem
+    let index: Int
     @ObservedObject var store: HistoryStore
     let isSelected: Bool
+    let isFocused: Bool
     let onToggleSelect: () -> Void
     let onPaste: () -> Void
     let onAnnotate: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
+            // Number indicator for quick paste
+            if index < 9 {
+                Text("\(index + 1)")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+            }
+            
             Button(action: onToggleSelect) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
@@ -252,11 +374,16 @@ private struct ClipboardItemRow: View {
                     Image(nsImage: thumb)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: 46, height: 36)
+                        .frame(width: 56, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                } else if item.type == .fileURLs {
+                    Image(systemName: "doc.on.doc")
+                        .font(.title2)
+                        .frame(width: 40, height: 36)
+                        .foregroundStyle(.secondary)
                 } else {
                     Image(systemName: "doc.text")
-                        .frame(width: 28, height: 28)
+                        .frame(width: 32, height: 32)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -302,7 +429,15 @@ private struct ClipboardItemRow: View {
             }
         }
         .padding(8)
-        .background(Color.primary.opacity(isSelected ? 0.09 : 0.04))
+        .background(
+            isFocused ? Color.accentColor.opacity(0.15) :
+            isSelected ? Color.primary.opacity(0.09) :
+            Color.primary.opacity(0.04)
+        )
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            isFocused ? RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.accentColor, lineWidth: 2) : nil
+        )
     }
 }

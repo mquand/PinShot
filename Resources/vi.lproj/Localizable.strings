@@ -36,8 +36,13 @@
 "annotator.window_title" = "Chỉnh sửa ảnh PinShot";
 "annotator.tool.arrow" = "Mũi tên";
 "annotator.tool.rect" = "Khung chữ nhật";
+"annotator.tool.circle" = "Hình tròn";
+"annotator.tool.line" = "Đường thẳng";
+"annotator.tool.freehand" = "Vẽ tự do";
+"annotator.tool.highlighter" = "Bút đánh dấu";
 "annotator.tool.text" = "Thêm chữ";
 "annotator.tool.blur" = "Làm mờ che thông tin";
+"annotator.tool.number" = "Đánh số";
 "annotator.undo" = "Hoàn tác";
 "annotator.redo" = "Làm lại";
 "annotator.copied" = "Đã copy!";
@@ -48,6 +53,11 @@
 
 "common.cancel" = "Hủy";
 "common.add" = "Thêm";
+
+"error.screenshot.permission" = "Cần quyền Ghi màn hình";
+"error.screenshot.failed" = "Chụp màn hình thất bại";
+"error.screenshot.empty" = "Đã hủy hoặc ảnh trống";
+"error.screenshot.save" = "Không thể lưu ảnh";
 
 "updater.checking" = "Đang kiểm tra cập nhật…";
 "updater.up_to_date" = "Bạn đang dùng phiên bản mới nhất.";

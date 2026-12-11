@@ -36,8 +36,13 @@
 "annotator.window_title" = "PinShot Editor";
 "annotator.tool.arrow" = "Arrow";
 "annotator.tool.rect" = "Rectangle";
+"annotator.tool.circle" = "Circle";
+"annotator.tool.line" = "Line";
+"annotator.tool.freehand" = "Freehand";
+"annotator.tool.highlighter" = "Highlighter";
 "annotator.tool.text" = "Text";
 "annotator.tool.blur" = "Blur / Pixelate";
+"annotator.tool.number" = "Numbering";
 "annotator.undo" = "Undo";
 "annotator.redo" = "Redo";
 "annotator.copied" = "Copied!";
@@ -48,6 +53,11 @@
 
 "common.cancel" = "Cancel";
 "common.add" = "Add";
+
+"error.screenshot.permission" = "Screen Recording permission required";
+"error.screenshot.failed" = "Screenshot capture failed";
+"error.screenshot.empty" = "Screenshot cancelled or empty";
+"error.screenshot.save" = "Failed to save screenshot";
 
 "updater.checking" = "Checking for updates…";
 "updater.up_to_date" = "You're on the latest version.";

@@ -6,13 +6,17 @@ import SwiftUI
 enum HistoryItemType: String, Codable {
     case text
     case image
+    case fileURLs
 }
 
 struct HistoryItem: Identifiable, Codable, Equatable {
     let id: UUID
     let type: HistoryItemType
     var text: String?
+    var richTextData: Data?
+    var htmlText: String?
     var imageFilename: String?
+    var fileURLs: [URL]?
     var contentHash: String?
     let createdAt: Date
     var isPinned: Bool
@@ -32,6 +36,12 @@ struct HistoryItem: Identifiable, Codable, Equatable {
             fmt.dateFormat = "HH:mm:ss"
             let prefix = isScreenshot ? L("history.screenshot_prefix") : L("history.image_prefix")
             return "\(prefix) · \(fmt.string(from: createdAt))"
+        case .fileURLs:
+            if let urls = fileURLs {
+                let names = urls.map { $0.lastPathComponent }.joined(separator: ", ")
+                return "📎 \(names)"
+            }
+            return "📎 Files"
         }
     }
 }
@@ -40,6 +50,7 @@ struct HistoryItem: Identifiable, Codable, Equatable {
 final class HistoryStore: ObservableObject {
     @Published private(set) var items: [HistoryItem] = []
     @AppStorage("maxHistoryItems") var maxItems: Int = 100
+    @AppStorage("imageCompressionQuality") var compressionQuality: Double = 0.85
 
     private let appSupportDir: URL
     private let imagesDir: URL
@@ -58,6 +69,10 @@ final class HistoryStore: ObservableObject {
     }
 
     func addText(_ text: String) {
+        addRichText(text, rtfData: nil, htmlText: nil)
+    }
+
+    func addRichText(_ text: String, rtfData: Data?, htmlText: String?) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -66,14 +81,17 @@ final class HistoryStore: ObservableObject {
             return
         }
 
-        // Move duplicate unpinned item to top instead of duplicating
+        // Move duplicate unpinned item to top
         if let existingIdx = items.firstIndex(where: { $0.type == .text && $0.contentHash == hash && !$0.isPinned }) {
             let existing = items.remove(at: existingIdx)
             let refreshed = HistoryItem(
                 id: existing.id,
                 type: .text,
                 text: text,
+                richTextData: rtfData,
+                htmlText: htmlText,
                 imageFilename: nil,
+                fileURLs: nil,
                 contentHash: hash,
                 createdAt: Date(),
                 isPinned: false,
@@ -88,7 +106,36 @@ final class HistoryStore: ObservableObject {
             id: UUID(),
             type: .text,
             text: text,
+            richTextData: rtfData,
+            htmlText: htmlText,
             imageFilename: nil,
+            fileURLs: nil,
+            contentHash: hash,
+            createdAt: Date(),
+            isPinned: false,
+            isScreenshot: false
+        )
+        items.insert(item, at: 0)
+        pruneIfNeeded()
+        saveToDisk()
+    }
+
+    func addFileURLs(_ urls: [URL]) {
+        let paths = urls.map { $0.path }.joined(separator: "\n")
+        let hash = sha256Hex(Data(paths.utf8))
+        
+        if let first = items.first, first.type == .fileURLs, first.contentHash == hash {
+            return
+        }
+
+        let item = HistoryItem(
+            id: UUID(),
+            type: .fileURLs,
+            text: nil,
+            richTextData: nil,
+            htmlText: nil,
+            imageFilename: nil,
+            fileURLs: urls,
             contentHash: hash,
             createdAt: Date(),
             isPinned: false,
@@ -107,11 +154,25 @@ final class HistoryStore: ObservableObject {
         }
 
         let id = UUID()
-        let filename = "\(id.uuidString).png"
+        let filename = "\(id.uuidString).jpg"
         let fileURL = imagesDir.appendingPathComponent(filename)
+        
+        // Compress PNG to JPEG
+        guard let img = NSImage(data: pngData),
+              let tiff = img.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff) else {
+            return nil
+        }
+        
+        let compressed = bitmap.representation(
+            using: .jpeg,
+            properties: [.compressionFactor: compressionQuality]
+        ) ?? pngData
+        
         do {
-            try pngData.write(to: fileURL, options: .atomic)
+            try compressed.write(to: fileURL, options: .atomic)
         } catch {
+            print("Error saving image: \(error)")
             return nil
         }
 
@@ -119,7 +180,10 @@ final class HistoryStore: ObservableObject {
             id: id,
             type: .image,
             text: nil,
+            richTextData: nil,
+            htmlText: nil,
             imageFilename: filename,
+            fileURLs: nil,
             contentHash: hash,
             createdAt: Date(),
             isPinned: false,
@@ -135,7 +199,20 @@ final class HistoryStore: ObservableObject {
         guard let idx = items.firstIndex(where: { $0.id == id }),
               let filename = items[idx].imageFilename else { return }
         let fileURL = imagesDir.appendingPathComponent(filename)
-        try? pngData.write(to: fileURL, options: .atomic)
+        
+        // Compress to JPEG
+        guard let img = NSImage(data: pngData),
+              let tiff = img.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff) else {
+            return
+        }
+        
+        let compressed = bitmap.representation(
+            using: .jpeg,
+            properties: [.compressionFactor: compressionQuality]
+        ) ?? pngData
+        
+        try? compressed.write(to: fileURL, options: .atomic)
         items[idx].contentHash = sha256Hex(pngData)
         thumbCache.removeObject(forKey: id.uuidString as NSString)
         saveToDisk()

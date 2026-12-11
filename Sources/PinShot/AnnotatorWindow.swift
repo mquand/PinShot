@@ -5,8 +5,13 @@ import SwiftUI
 enum AnnotationTool: String, CaseIterable, Identifiable {
     case arrow
     case rect
+    case circle
+    case line
+    case freehand
+    case highlighter
     case text
     case pixelate
+    case numbering
 
     var id: String { rawValue }
 
@@ -14,8 +19,13 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .arrow: return "arrow.up.right"
         case .rect: return "rectangle"
+        case .circle: return "circle"
+        case .line: return "line.diagonal"
+        case .freehand: return "pencil.tip"
+        case .highlighter: return "highlighter"
         case .text: return "textformat"
         case .pixelate: return "eye.slash"
+        case .numbering: return "number.circle"
         }
     }
 
@@ -23,8 +33,13 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .arrow: return "annotator.tool.arrow"
         case .rect: return "annotator.tool.rect"
+        case .circle: return "annotator.tool.circle"
+        case .line: return "annotator.tool.line"
+        case .freehand: return "annotator.tool.freehand"
+        case .highlighter: return "annotator.tool.highlighter"
         case .text: return "annotator.tool.text"
         case .pixelate: return "annotator.tool.blur"
+        case .numbering: return "annotator.tool.number"
         }
     }
 }
@@ -32,11 +47,13 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
 struct AnnotationShape: Identifiable, Equatable {
     let id = UUID()
     let tool: AnnotationTool
+    var points: [CGPoint] = []  // For freehand/highlighter
     var start: CGPoint // normalized 0...1
     var end: CGPoint   // normalized 0...1
     var color: CodableColor
     var lineWidth: CGFloat
     var text: String = ""
+    var numberValue: Int = 0
 }
 
 struct CodableColor: Equatable {
@@ -52,7 +69,8 @@ struct CodableColor: Equatable {
         CodableColor(r: 0.98, g: 0.55, b: 0.14), // Orange
         CodableColor(r: 0.98, g: 0.80, b: 0.15), // Yellow
         CodableColor(r: 0.20, g: 0.78, b: 0.35), // Green
-        CodableColor(r: 0.18, g: 0.56, b: 0.98)  // Blue
+        CodableColor(r: 0.18, g: 0.56, b: 0.98), // Blue
+        CodableColor(r: 0.58, g: 0.40, b: 0.74)  // Purple
     ]
 }
 
@@ -128,67 +146,65 @@ struct AnnotatorView: View {
     @State private var pendingTextPoint: CGPoint?
     @State private var textInput: String = ""
     @State private var copiedToast = false
+    @State private var currentNumber = 1
+    @State private var selectedShapeID: UUID?
+    @State private var showLayerPanel = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider()
-            ZStack {
-                Color(nsColor: .windowBackgroundColor)
-                GeometryReader { geo in
-                    let fitted = fittedRect(for: baseImage.size, in: geo.size)
-                    ZStack(alignment: .topLeading) {
-                        Image(nsImage: baseImage)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: fitted.width, height: fitted.height)
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                toolbar
+                Divider()
+                ZStack {
+                    Color(nsColor: .windowBackgroundColor)
+                    GeometryReader { geo in
+                        let fitted = fittedRect(for: baseImage.size, in: geo.size)
+                        ZStack(alignment: .topLeading) {
+                            Image(nsImage: baseImage)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: fitted.width, height: fitted.height)
 
-                        Canvas { context, size in
-                            for shape in shapes + (activeShape.map { [$0] } ?? []) {
-                                drawShape(shape, in: &context, size: size)
+                            Canvas { context, size in
+                                for shape in shapes + (activeShape.map { [$0] } ?? []) {
+                                    drawShape(shape, in: &context, size: size)
+                                }
                             }
+                            .frame(width: fitted.width, height: fitted.height)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { value in
+                                        handleDragChanged(value, in: fitted.size)
+                                    }
+                                    .onEnded { value in
+                                        handleDragEnded(value, in: fitted.size)
+                                    }
+                            )
                         }
-                        .frame(width: fitted.width, height: fitted.height)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    let s = normalize(value.startLocation, in: fitted.size)
-                                    let e = normalize(value.location, in: fitted.size)
-                                    if selectedTool == .text {
-                                        return
-                                    }
-                                    activeShape = AnnotationShape(
-                                        tool: selectedTool,
-                                        start: s,
-                                        end: e,
-                                        color: selectedColor,
-                                        lineWidth: lineWidth
-                                    )
-                                }
-                                .onEnded { value in
-                                    if selectedTool == .text {
-                                        pendingTextPoint = normalize(value.location, in: fitted.size)
-                                        textInput = ""
-                                        return
-                                    }
-                                    if let finished = activeShape {
-                                        let dx = abs(finished.end.x - finished.start.x)
-                                        let dy = abs(finished.end.y - finished.start.y)
-                                        if dx > 0.005 || dy > 0.005 {
-                                            shapes.append(finished)
-                                            redoStack.removeAll()
-                                        }
-                                    }
-                                    activeShape = nil
-                                }
-                        )
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     }
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .padding(16)
                 }
-                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            
+            if showLayerPanel {
+                Divider()
+                LayerPanel(
+                    shapes: $shapes,
+                    selectedID: $selectedShapeID,
+                    onDelete: { id in
+                        shapes.removeAll { $0.id == id }
+                        redoStack.removeAll()
+                    },
+                    onReorder: { from, to in
+                        shapes.move(fromOffsets: from, toOffset: to)
+                        redoStack.removeAll()
+                    }
+                )
+                .frame(width: 220)
+            }
         }
         .frame(minWidth: 640, idealWidth: initialSize.width, minHeight: 460, idealHeight: initialSize.height)
         .sheet(isPresented: Binding(
@@ -212,20 +228,102 @@ struct AnnotatorView: View {
             .padding(18)
         }
     }
+    
+    private func handleDragChanged(_ value: DragGesture.Value, in size: CGSize) {
+        let s = normalize(value.startLocation, in: size)
+        let e = normalize(value.location, in: size)
+        
+        if selectedTool == .text || selectedTool == .numbering {
+            return
+        }
+        
+        if selectedTool == .freehand || selectedTool == .highlighter {
+            if activeShape == nil {
+                activeShape = AnnotationShape(
+                    tool: selectedTool,
+                    points: [s],
+                    start: s,
+                    end: e,
+                    color: selectedColor,
+                    lineWidth: selectedTool == .freehand ? lineWidth : lineWidth * 3
+                )
+            } else {
+                activeShape?.points.append(e)
+                activeShape?.end = e
+            }
+        } else {
+            activeShape = AnnotationShape(
+                tool: selectedTool,
+                points: [],
+                start: s,
+                end: e,
+                color: selectedColor,
+                lineWidth: lineWidth
+            )
+        }
+    }
+    
+    private func handleDragEnded(_ value: DragGesture.Value, in size: CGSize) {
+        if selectedTool == .text {
+            pendingTextPoint = normalize(value.location, in: size)
+            textInput = ""
+            return
+        }
+        
+        if selectedTool == .numbering {
+            let pt = normalize(value.location, in: size)
+            shapes.append(AnnotationShape(
+                tool: .numbering,
+                points: [],
+                start: pt,
+                end: pt,
+                color: selectedColor,
+                lineWidth: lineWidth,
+                text: "",
+                numberValue: currentNumber
+            ))
+            currentNumber += 1
+            redoStack.removeAll()
+            activeShape = nil
+            return
+        }
+        
+        if let finished = activeShape {
+            if selectedTool == .freehand || selectedTool == .highlighter {
+                if finished.points.count > 2 {
+                    shapes.append(finished)
+                    redoStack.removeAll()
+                }
+            } else {
+                let dx = abs(finished.end.x - finished.start.x)
+                let dy = abs(finished.end.y - finished.start.y)
+                if dx > 0.005 || dy > 0.005 {
+                    shapes.append(finished)
+                    redoStack.removeAll()
+                }
+            }
+        }
+        activeShape = nil
+    }
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            ForEach(AnnotationTool.allCases) { tool in
-                Button {
-                    selectedTool = tool
-                } label: {
-                    Image(systemName: tool.systemImage)
-                        .frame(width: 26, height: 24)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(AnnotationTool.allCases) { tool in
+                        Button {
+                            selectedTool = tool
+                        } label: {
+                            Image(systemName: tool.systemImage)
+                                .frame(width: 24, height: 22)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(selectedTool == tool ? .accentColor : .secondary)
+                        .help(L(tool.labelKey))
+                    }
                 }
-                .buttonStyle(.bordered)
-                .tint(selectedTool == tool ? .accentColor : .secondary)
-                .help(L(tool.labelKey))
             }
+            .frame(maxWidth: 350)
 
             Divider().frame(height: 20)
 
@@ -239,6 +337,16 @@ struct AnnotatorView: View {
                             .padding(-2)
                     )
                     .onTapGesture { selectedColor = color }
+            }
+
+            Divider().frame(height: 20)
+            
+            // Line width slider
+            HStack(spacing: 4) {
+                Image(systemName: "line.diagonal")
+                    .font(.caption2)
+                Slider(value: $lineWidth, in: 2...12)
+                    .frame(width: 60)
             }
 
             Divider().frame(height: 20)
@@ -262,6 +370,15 @@ struct AnnotatorView: View {
             }
             .disabled(redoStack.isEmpty)
             .help(L("annotator.redo"))
+            
+            Button {
+                showLayerPanel.toggle()
+            } label: {
+                Image(systemName: "square.stack.3d.up")
+            }
+            .buttonStyle(.bordered)
+            .tint(showLayerPanel ? .accentColor : .secondary)
+            .help("Layers")
 
             Spacer()
 
@@ -330,6 +447,18 @@ struct AnnotatorView: View {
             context.stroke(Path(roundedRect: rect, cornerRadius: 4),
                            with: .color(color),
                            lineWidth: shape.lineWidth)
+        case .circle:
+            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+            context.stroke(Path(ellipseIn: rect),
+                           with: .color(color),
+                           lineWidth: shape.lineWidth)
+        case .line:
+            var path = Path()
+            path.move(to: p1)
+            path.addLine(to: p2)
+            context.stroke(path, with: .color(color),
+                           style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round))
         case .arrow:
             var path = Path()
             path.move(to: p1)
@@ -344,6 +473,28 @@ struct AnnotatorView: View {
             path.addLine(to: CGPoint(x: p2.x + cos(a2) * headLen, y: p2.y + sin(a2) * headLen))
             context.stroke(path, with: .color(color),
                            style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
+        case .freehand:
+            guard shape.points.count > 1 else { break }
+            var path = Path()
+            let first = CGPoint(x: shape.points[0].x * size.width, y: shape.points[0].y * size.height)
+            path.move(to: first)
+            for point in shape.points.dropFirst() {
+                let pt = CGPoint(x: point.x * size.width, y: point.y * size.height)
+                path.addLine(to: pt)
+            }
+            context.stroke(path, with: .color(color),
+                           style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
+        case .highlighter:
+            guard shape.points.count > 1 else { break }
+            var path = Path()
+            let first = CGPoint(x: shape.points[0].x * size.width, y: shape.points[0].y * size.height)
+            path.move(to: first)
+            for point in shape.points.dropFirst() {
+                let pt = CGPoint(x: point.x * size.width, y: point.y * size.height)
+                path.addLine(to: pt)
+            }
+            context.stroke(path, with: .color(color.opacity(0.4)),
+                           style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
         case .pixelate:
             let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
                               width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
@@ -354,6 +505,15 @@ struct AnnotatorView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(color)
             context.draw(text, at: p1, anchor: .center)
+        case .numbering:
+            let circleRadius: CGFloat = 20
+            let circlePath = Path(ellipseIn: CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
+                                                      width: circleRadius * 2, height: circleRadius * 2))
+            context.fill(circlePath, with: .color(color))
+            let numberText = Text("\(shape.numberValue)")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(.white)
+            context.draw(numberText, at: p1, anchor: .center)
         }
     }
 
@@ -400,6 +560,20 @@ struct AnnotatorView: View {
                 let path = CGPath(roundedRect: rect, cornerWidth: 4 * scaleFactor, cornerHeight: 4 * scaleFactor, transform: nil)
                 ctx.addPath(path)
                 ctx.strokePath()
+            case .circle:
+                let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                                  width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+                ctx.setStrokeColor(shape.color.nsColor.cgColor)
+                ctx.setLineWidth(lw)
+                ctx.strokeEllipse(in: rect)
+            case .line:
+                ctx.setStrokeColor(shape.color.nsColor.cgColor)
+                ctx.setLineWidth(lw)
+                ctx.setLineCap(.round)
+                ctx.beginPath()
+                ctx.move(to: p1)
+                ctx.addLine(to: p2)
+                ctx.strokePath()
             case .arrow:
                 ctx.setStrokeColor(shape.color.nsColor.cgColor)
                 ctx.setLineWidth(lw)
@@ -416,6 +590,34 @@ struct AnnotatorView: View {
                 ctx.addLine(to: CGPoint(x: p2.x + cos(a1) * headLen, y: p2.y + sin(a1) * headLen))
                 ctx.move(to: p2)
                 ctx.addLine(to: CGPoint(x: p2.x + cos(a2) * headLen, y: p2.y + sin(a2) * headLen))
+                ctx.strokePath()
+            case .freehand:
+                guard shape.points.count > 1 else { break }
+                ctx.setStrokeColor(shape.color.nsColor.cgColor)
+                ctx.setLineWidth(lw)
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.beginPath()
+                let first = CGPoint(x: shape.points[0].x * CGFloat(w), y: shape.points[0].y * CGFloat(h))
+                ctx.move(to: first)
+                for point in shape.points.dropFirst() {
+                    let pt = CGPoint(x: point.x * CGFloat(w), y: point.y * CGFloat(h))
+                    ctx.addLine(to: pt)
+                }
+                ctx.strokePath()
+            case .highlighter:
+                guard shape.points.count > 1 else { break }
+                ctx.setStrokeColor(shape.color.nsColor.withAlphaComponent(0.4).cgColor)
+                ctx.setLineWidth(lw)
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.beginPath()
+                let first = CGPoint(x: shape.points[0].x * CGFloat(w), y: shape.points[0].y * CGFloat(h))
+                ctx.move(to: first)
+                for point in shape.points.dropFirst() {
+                    let pt = CGPoint(x: point.x * CGFloat(w), y: point.y * CGFloat(h))
+                    ctx.addLine(to: pt)
+                }
                 ctx.strokePath()
             case .pixelate:
                 let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
@@ -447,6 +649,24 @@ struct AnnotatorView: View {
                 let tSize = attrStr.size()
                 attrStr.draw(at: CGPoint(x: p1.x - tSize.width / 2, y: p1.y - tSize.height / 2))
                 NSGraphicsContext.restoreGraphicsState()
+            case .numbering:
+                let circleRadius: CGFloat = 20 * scaleFactor
+                let circleRect = CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
+                                        width: circleRadius * 2, height: circleRadius * 2)
+                ctx.setFillColor(shape.color.nsColor.cgColor)
+                ctx.fillEllipse(in: circleRect)
+                
+                let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = nsCtx
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 16 * scaleFactor, weight: .bold),
+                    .foregroundColor: NSColor.white
+                ]
+                let numberStr = NSAttributedString(string: "\(shape.numberValue)", attributes: attrs)
+                let tSize = numberStr.size()
+                numberStr.draw(at: CGPoint(x: p1.x - tSize.width / 2, y: p1.y - tSize.height / 2))
+                NSGraphicsContext.restoreGraphicsState()
             }
         }
 
@@ -476,5 +696,92 @@ struct AnnotatorView: View {
         if panel.runModal() == .OK, let url = panel.url {
             try? pngData.write(to: url, options: .atomic)
         }
+    }
+}
+
+// MARK: - Layer Panel
+struct LayerPanel: View {
+    @Binding var shapes: [AnnotationShape]
+    @Binding var selectedID: UUID?
+    let onDelete: (UUID) -> Void
+    let onReorder: (IndexSet, Int) -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Layers")
+                    .font(.headline)
+                Spacer()
+                Text("\(shapes.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            
+            Divider()
+            
+            if shapes.isEmpty {
+                Spacer()
+                VStack(spacing: 8) {
+                    Image(systemName: "square.stack.3d.up.slash")
+                        .font(.title)
+                        .foregroundStyle(.tertiary)
+                    Text("No layers")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(Array(shapes.enumerated()).reversed(), id: \.element.id) { index, shape in
+                            HStack(spacing: 8) {
+                                Image(systemName: shape.tool.systemImage)
+                                    .foregroundStyle(shape.color.swiftUIColor)
+                                    .frame(width: 20)
+                                
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L(shape.tool.labelKey))
+                                        .font(.caption)
+                                    if shape.tool == .text && !shape.text.isEmpty {
+                                        Text(shape.text)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    } else if shape.tool == .numbering {
+                                        Text("Number \(shape.numberValue)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                
+                                Button {
+                                    onDelete(shape.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(8)
+                            .background(
+                                selectedID == shape.id ?
+                                Color.accentColor.opacity(0.15) :
+                                Color.primary.opacity(0.04)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .onTapGesture {
+                                selectedID = shape.id
+                            }
+                        }
+                    }
+                    .padding(8)
+                }
+            }
+        }
+        .background(.regularMaterial)
     }
 }
