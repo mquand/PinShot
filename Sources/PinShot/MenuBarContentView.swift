@@ -134,6 +134,10 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var permissionSection: some View {
+        if let warning = installWarning {
+            installWarningChip(warning)
+        }
+
         if !ScreenshotService.hasScreenPermission() || !ClipboardManager.hasAccessibilityPermission() {
             VStack(spacing: 5) {
                 if !ScreenshotService.hasScreenPermission() {
@@ -152,6 +156,43 @@ struct MenuBarContentView: View {
                 }
             }
         }
+    }
+
+    private var installWarning: String? {
+        let path = Bundle.main.bundlePath
+        if path.contains("/AppTranslocation/") {
+            return L("menu.translocated_warning")
+        }
+        if !path.hasPrefix("/Applications/") {
+            return L("menu.not_in_applications")
+        }
+        return nil
+    }
+
+    private func installWarningChip(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "shippingbox.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(.orange)
+
+            Text(text)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+
+            Spacer(minLength: 4)
+
+            Button(L("menu.open_applications")) {
+                NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications"))
+            }
+            .controlSize(.mini)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.orange.opacity(0.1))
+        )
     }
 
     private func permissionChip(

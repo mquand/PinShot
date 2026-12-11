@@ -46,6 +46,8 @@
      - Bật công tắc cho **PinShot** (hoặc bấm nút **Cấp quyền** ngay trên popup Clipboard).
    - Sau khi bật quyền, **thoát PinShot và mở lại** để macOS áp dụng quyền mới.
    - **macOS 15 trở lên:** macOS có thể hỏi lại quyền Ghi màn hình định kỳ (khoảng mỗi tháng) hoặc sau mỗi lần cập nhật app. Nếu công tắc đang bật mà vẫn bị hỏi, hãy tắt rồi bật lại quyền, sau đó thoát và mở lại PinShot.
+   - **Luôn chạy app từ `/Applications`:** macOS gắn quyền theo cả đường dẫn lẫn chữ ký. Mở PinShot trực tiếp từ file `.dmg` hoặc thư mục Downloads sẽ khiến hệ thống chạy app ở vị trí tạm và quên quyền sau mỗi lần mở.
+   - Từ **v0.3.3**, bản build dùng chữ ký có designated requirement cố định (`com.pinshot.app`) nên quyền được giữ qua các lần cập nhật. Khi cài v0.3.3 lần đầu vẫn cần cấp quyền lại một lần.
 
 3. **Tùy chỉnh nhanh sau khi mở:**
    - Click icon PinShot trên Menu Bar → **Cài đặt phím tắt** để đổi `⌥V`, `⌥⇧S`, `⌥⇧F` theo thói quen.
@@ -83,6 +85,8 @@
      - Enable **PinShot** (or click **Grant** in the Clipboard panel banner).
    - **Quit and relaunch PinShot** after toggling these permissions.
    - **macOS 15 and later:** macOS may ask you to re-approve Screen Recording periodically (about once a month) or after each app update. If the switch is already on but macOS still asks, toggle it off and on again, then quit and reopen PinShot.
+   - **Always run the app from `/Applications`:** macOS binds permissions to both the path and the signature. Launching PinShot from the `.dmg` or the Downloads folder makes macOS run it from a temporary location and forget the grants.
+   - Starting with **v0.3.3**, builds carry a fixed designated requirement (`com.pinshot.app`), so permissions survive future updates. You still need to grant them once when installing v0.3.3.
 
 3. **Optional preferences:**
    - Open the Menu Bar popover → **Keyboard Shortcuts** to customize `⌥V`, `⌥⇧S`, and `⌥⇧F`.

@@ -31,6 +31,9 @@
 "menu.open_settings" = "Open Settings";
 "menu.permission_restart" = "Then quit and reopen PinShot";
 "menu.screen_warning" = "Screen Recording permission needed to capture";
+"menu.translocated_warning" = "App is running from a temporary location. Move it to Applications so macOS keeps permissions.";
+"menu.not_in_applications" = "PinShot is not in Applications. Move it there so macOS keeps permissions.";
+"menu.open_applications" = "Open Applications";
 "panel.grant" = "Grant";
 "panel.empty" = "No matching items.";
 "panel.clear_selection" = "Clear selection";

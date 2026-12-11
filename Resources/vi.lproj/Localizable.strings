@@ -31,6 +31,9 @@
 "menu.open_settings" = "Mở Cài đặt";
 "menu.permission_restart" = "Sau đó thoát và mở lại app";
 "menu.screen_warning" = "Cần quyền Ghi màn hình để chụp";
+"menu.translocated_warning" = "App đang chạy từ vị trí tạm. Chuyển vào Applications để macOS nhớ quyền.";
+"menu.not_in_applications" = "PinShot chưa nằm trong Applications. Chuyển vào đó để macOS nhớ quyền.";
+"menu.open_applications" = "Mở Applications";
 "panel.grant" = "Cấp quyền";
 "panel.empty" = "Không có mục nào phù hợp.";
 "panel.clear_selection" = "Bỏ chọn";

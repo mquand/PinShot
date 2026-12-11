@@ -72,5 +72,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 echo "==> Ad-hoc signing $APP"
-codesign --force --deep --sign - "$APP"
+# A fixed designated requirement keeps TCC grants (Screen Recording,
+# Accessibility) across builds. Without it, ad-hoc signatures are tied to the
+# binary hash and macOS forgets the permission after every update.
+codesign --force --sign - \
+    --identifier com.pinshot.app \
+    --requirements '=designated => identifier "com.pinshot.app"' \
+    "$APP"
 echo "==> Done: $APP"
