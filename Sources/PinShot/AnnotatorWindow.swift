@@ -112,7 +112,7 @@ final class AnnotatorWindowController {
         let winW = max(860, imgSize.width * scale + 32)
         let winH = max(480, imgSize.height * scale + 120)
 
-        let closeAction = { [weak self] in
+        let closeAction: () -> Void = { [weak self] in
             // Closing posts willCloseNotification, which cleans up the
             // stored window and observer.
             self?.windows[item.id]?.close()

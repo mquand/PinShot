@@ -17,8 +17,14 @@ APP="build/PinShot.app"
 echo "==> Version: $VERSION"
 echo "==> swiftc -O universal (arm64 + x86_64, macOS 13+)"
 mkdir -p "$BIN_DIR"
+# PINSHOT_SDK can override the SDK (e.g. to work around a mismatched CLT).
+SDK_FLAGS=()
+if [ -n "${PINSHOT_SDK:-}" ]; then
+    SDK_FLAGS=(-sdk "$PINSHOT_SDK")
+fi
 for ARCH in arm64 x86_64; do
     swiftc -O -module-name PinShot \
+        "${SDK_FLAGS[@]}" \
         -target "${ARCH}-apple-macosx13.0" \
         -o "$BIN_DIR/PinShot-${ARCH}" \
         Sources/PinShot/*.swift
