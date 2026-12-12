@@ -204,6 +204,14 @@ struct AnnotatorView: View {
     @State private var copiedToast = false
     @State private var currentNumber = 1
     @State private var selectedShapeID: UUID?
+    /// Extra shapes added via Option+click; `selectedShapeID` stays the
+    /// primary (last clicked) shape used for resize/rotate/font controls.
+    @State private var extraSelectedIDs: Set<UUID> = []
+    /// Snapshots of every selected shape when a group move starts.
+    @State private var otherMoveBases: [AnnotationShape] = []
+    /// Start location of the drag that already toggled selection, so an
+    /// Option+drag doesn't re-toggle on every onChanged event.
+    @State private var handledSelectDragStart: CGPoint?
     @State private var fontSize: CGFloat = 16
     @State private var lastFontUndo = Date.distantPast
     @State private var resizingID: UUID?
@@ -224,6 +232,36 @@ struct AnnotatorView: View {
 
     private var currentImage: NSImage { displayImage ?? baseImage }
 
+    private func isShapeSelected(_ id: UUID) -> Bool {
+        id == selectedShapeID || extraSelectedIDs.contains(id)
+    }
+
+    private var selectedCount: Int {
+        (selectedShapeID == nil ? 0 : 1) + extraSelectedIDs.count
+    }
+
+    private var selectedIDSet: Set<UUID> {
+        var s = extraSelectedIDs
+        if let p = selectedShapeID { s.insert(p) }
+        return s
+    }
+
+    /// Option+click toggles a shape in/out of the multi-selection.
+    private func toggleShapeSelection(_ id: UUID) {
+        if id == selectedShapeID {
+            if let next = extraSelectedIDs.first {
+                extraSelectedIDs.remove(next)
+                selectedShapeID = next
+            } else {
+                selectedShapeID = nil
+            }
+        } else if extraSelectedIDs.contains(id) {
+            extraSelectedIDs.remove(id)
+        } else {
+            extraSelectedIDs.insert(id)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -243,8 +281,9 @@ struct AnnotatorView: View {
                                 for shape in shapes + (activeShape.map { [$0] } ?? []) {
                                     drawShape(shape, in: &context, size: size)
                                 }
-                                if let sel = shapes.first(where: { $0.id == selectedShapeID }),
-                                   let quad = selectionQuad(of: sel, in: size) {
+                                // Selection frame for every selected shape.
+                                for sel in shapes where isShapeSelected(sel.id) {
+                                    guard let quad = selectionQuad(of: sel, in: size) else { continue }
                                     var frame = Path()
                                     frame.move(to: quad[0])
                                     frame.addLine(to: quad[1])
@@ -255,7 +294,12 @@ struct AnnotatorView: View {
                                                    style: StrokeStyle(lineWidth: 3))
                                     context.stroke(frame, with: .color(Color.accentColor),
                                                    lineWidth: 1.5)
-                                    // Corner resize handles at the rotated corners.
+                                }
+                                // Resize handles and rotate knob only make
+                                // sense for a single selected shape.
+                                if selectedCount == 1,
+                                   let sel = shapes.first(where: { $0.id == selectedShapeID }),
+                                   let quad = selectionQuad(of: sel, in: size) {
                                     let hs: CGFloat = 9
                                     for corner in quad {
                                         let hr = CGRect(x: corner.x - hs / 2, y: corner.y - hs / 2,
@@ -264,7 +308,6 @@ struct AnnotatorView: View {
                                         context.stroke(Path(hr), with: .color(Color.accentColor),
                                                        lineWidth: 1.5)
                                     }
-                                    // Rotate knob: stem from the top edge midpoint.
                                     if let knob = rotateKnobCenter(of: sel, in: size) {
                                         let topMid = CGPoint(x: (quad[0].x + quad[1].x) / 2,
                                                              y: (quad[0].y + quad[1].y) / 2)
@@ -308,10 +351,20 @@ struct AnnotatorView: View {
                 Divider()
                 LayerPanel(
                     shapes: $shapes,
-                    selectedID: $selectedShapeID,
+                    selectedIDs: selectedIDSet,
+                    onSelect: { id in
+                        selectedShapeID = id
+                        extraSelectedIDs = []
+                    },
                     onDelete: { id in
                         pushUndo()
                         shapes.removeAll { $0.id == id }
+                        if selectedShapeID == id {
+                            selectedShapeID = nil
+                            extraSelectedIDs = []
+                        } else {
+                            extraSelectedIDs.remove(id)
+                        }
                     },
                     onReorder: { from, to in
                         pushUndo()
@@ -450,6 +503,7 @@ struct AnnotatorView: View {
         // starts a rotate/resize. Checked before the move hit-test so the
         // handles win over the shape body.
         if activeShape == nil, movingShapeID == nil, rotatingID == nil,
+           resizingID == nil, extraSelectedIDs.isEmpty,
            let sel = shapes.first(where: { $0.id == selectedShapeID }),
            let quad = selectionQuad(of: sel, in: size) {
             if let knob = rotateKnobCenter(of: sel, in: size),
@@ -504,6 +558,18 @@ struct AnnotatorView: View {
             if let idx = shapes.firstIndex(where: { $0.id == id }) {
                 shapes[idx] = moved
             }
+            // Other shapes in a multi-selection move by the same delta.
+            for other in otherMoveBases {
+                var m = other
+                m.start.x += dx
+                m.start.y += dy
+                m.end.x += dx
+                m.end.y += dy
+                m.points = other.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
+                if let idx = shapes.firstIndex(where: { $0.id == other.id }) {
+                    shapes[idx] = m
+                }
+            }
             return
         }
 
@@ -512,34 +578,60 @@ struct AnnotatorView: View {
         if activeShape == nil, selectedTool != .crop,
            let hit = hitTest(value.startLocation, in: size),
            let original = shapes.first(where: { $0.id == hit }) {
+            let optionHeld = NSApp.currentEvent?.modifierFlags.contains(.option) ?? false
+            if optionHeld {
+                // Option+click toggles selection membership; drag does nothing.
+                if handledSelectDragStart != value.startLocation {
+                    handledSelectDragStart = value.startLocation
+                    toggleShapeSelection(hit)
+                }
+                return
+            }
+            if isShapeSelected(hit) {
+                // Grabbed a member of the selection: move the whole group.
+                moveBase = original
+                movingShapeID = hit
+                otherMoveBases = shapes.filter {
+                    isShapeSelected($0.id) && $0.id != hit
+                }
+                return
+            }
+            selectedShapeID = hit
+            extraSelectedIDs = []
             moveBase = original
             movingShapeID = hit
-            selectedShapeID = hit
+            otherMoveBases = []
             return
         }
 
-        // Pressing inside the selected shape's frame (but missing its hit
-        // area, e.g. the empty corner of a bounding box) still moves it —
-        // otherwise the drag would fall through and draw a new shape.
-        if activeShape == nil, selectedTool != .crop,
-           let selID = selectedShapeID,
-           let sel = shapes.first(where: { $0.id == selID }),
-           let quad = selectionQuad(of: sel, in: size),
-           pointInQuad(value.startLocation, quad: quad) {
-            moveBase = sel
-            movingShapeID = sel.id
-            return
+        // Pressing inside a selected shape's frame (but missing its hit
+        // area, e.g. the empty corner of a bounding box) still moves the
+        // selection — otherwise the drag would draw a new shape.
+        if activeShape == nil, selectedTool != .crop {
+            for sel in shapes where isShapeSelected(sel.id) {
+                if let quad = selectionQuad(of: sel, in: size),
+                   pointInQuad(value.startLocation, quad: quad) {
+                    moveBase = sel
+                    movingShapeID = sel.id
+                    otherMoveBases = shapes.filter {
+                        isShapeSelected($0.id) && $0.id != sel.id
+                    }
+                    return
+                }
+            }
         }
 
         if selectedTool == .text || selectedTool == .numbering {
             // Dragging on empty canvas deselects the current shape.
             selectedShapeID = nil
+            extraSelectedIDs = []
             return
         }
 
         // Same for drawing tools: a drag that missed every shape starts a new
         // annotation, so drop the previous selection.
         selectedShapeID = nil
+        extraSelectedIDs = []
 
         if selectedTool == .freehand || selectedTool == .highlighter {
             if activeShape == nil {
@@ -586,7 +678,15 @@ struct AnnotatorView: View {
         if movingShapeID != nil {
             movingShapeID = nil
             moveBase = nil
+            otherMoveBases = []
             moveUndoPushed = false
+            handledSelectDragStart = nil
+            return
+        }
+        // A pure Option+click selection toggle: swallow the drag end so it
+        // doesn't fall through to text prompt or drawing a new shape.
+        if handledSelectDragStart != nil {
+            handledSelectDragStart = nil
             return
         }
 
@@ -653,8 +753,7 @@ struct AnnotatorView: View {
                         Image(systemName: tool.systemImage)
                             .frame(width: 24, height: 22)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(selectedTool == tool ? .accentColor : .secondary)
+                    .buttonStyle(selectedTool == tool ? .borderedProminent : .bordered)
                     .help(L(tool.labelKey))
                 }
 
@@ -755,11 +854,12 @@ struct AnnotatorView: View {
     }
 
     private func deleteSelectedShape() {
-        guard let id = selectedShapeID,
-              let idx = shapes.firstIndex(where: { $0.id == id }) else { return }
+        let ids = selectedIDSet
+        guard !ids.isEmpty else { return }
         pushUndo()
-        shapes.remove(at: idx)
+        shapes.removeAll { ids.contains($0.id) }
         selectedShapeID = nil
+        extraSelectedIDs = []
     }
 
     private func commitText() {
@@ -1387,6 +1487,7 @@ struct AnnotatorView: View {
                                size: CGSize(width: croppedCG.width, height: croppedCG.height))
         activeShape = nil
         selectedShapeID = nil
+        extraSelectedIDs = []
     }
 
     private func copyAndSaveInHistory() {
@@ -1423,7 +1524,8 @@ struct AnnotatorView: View {
 // MARK: - Layer Panel
 struct LayerPanel: View {
     @Binding var shapes: [AnnotationShape]
-    @Binding var selectedID: UUID?
+    let selectedIDs: Set<UUID>
+    let onSelect: (UUID) -> Void
     let onDelete: (UUID) -> Void
     let onReorder: (IndexSet, Int) -> Void
     
@@ -1489,13 +1591,13 @@ struct LayerPanel: View {
                             }
                             .padding(8)
                             .background(
-                                selectedID == shape.id ?
+                                selectedIDs.contains(shape.id) ?
                                 Color.accentColor.opacity(0.15) :
                                 Color.primary.opacity(0.04)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .onTapGesture {
-                                selectedID = shape.id
+                                onSelect(shape.id)
                             }
                         }
                     }
