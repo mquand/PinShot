@@ -610,7 +610,7 @@ struct AnnotatorView: View {
             .disabled(redoStack.isEmpty)
             .help(L("annotator.redo"))
 
-            if selectedShapeID != nil {
+            if selectedShapeID != nil && movingShapeID == nil && resizingID == nil {
                 Divider().frame(height: 20)
 
                 Button {

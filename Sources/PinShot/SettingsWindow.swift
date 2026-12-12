@@ -447,6 +447,11 @@ struct SettingsView: View {
                 }
                 .controlSize(.small)
 
+                Button(L("settings.website")) {
+                    NSWorkspace.shared.open(URL(string: "https://mquand.github.io/PinShot/")!)
+                }
+                .controlSize(.small)
+
                 Button(L("updater.open_releases")) {
                     NSWorkspace.shared.open(updater.releasesPageURL)
                 }

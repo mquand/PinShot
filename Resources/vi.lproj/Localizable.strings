@@ -135,6 +135,7 @@
 "settings.uninstall_failed" = "Không gỡ được app. Hãy kéo PinShot.app vào Thùng rác thủ công.";
 "settings.app_description" = "Chụp màn hình nhanh và quản lý clipboard từ menu bar.";
 "settings.github" = "GitHub";
+"settings.website" = "Trang web";
 "settings.current_version" = "Phiên bản";
 "settings.update_note" = "Khi có bản mới, PinShot tải về, cài đè và tự mở lại. Bạn không cần thoát tay.";
 "updater.install_bad_package" = "Gói tải về không hợp lệ hoặc không chứa PinShot.";

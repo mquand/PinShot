@@ -135,6 +135,7 @@
 "settings.uninstall_failed" = "Could not uninstall. Please drag PinShot.app to the Trash manually.";
 "settings.app_description" = "Fast screenshots and clipboard history from the menu bar.";
 "settings.github" = "GitHub";
+"settings.website" = "Website";
 "settings.current_version" = "Version";
 "settings.update_note" = "When a new build is available, PinShot downloads it, replaces the app and reopens automatically. No manual quit needed.";
 "updater.install_bad_package" = "The downloaded package is invalid or does not contain PinShot.";
