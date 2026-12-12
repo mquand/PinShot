@@ -146,11 +146,10 @@
   footer a { color: var(--muted); text-decoration: none; }
   footer a:hover { color: var(--accent); }
 
+  /* Language switching: hide every localized node, then reveal only the
+     active language. `revert` restores each element's UA default display. */
   [data-lang] { display: none; }
   html[lang="en"] [data-lang="en"], html[lang="vi"] [data-lang="vi"] { display: revert; }
-  p[data-lang], h3[data-lang], li[data-lang], span[data-lang], h4[data-lang] { display: revert; }
-  div[data-lang], section[data-lang] { display: revert; }
-  a[data-lang] { display: revert; }
 
   @media (max-width: 640px) {
     .hero { padding: 72px 0 56px; }
