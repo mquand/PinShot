@@ -135,7 +135,12 @@ struct ClipboardPanelView: View {
     @State private var filter: PanelFilter = .all
     @State private var selectedIDs: [UUID] = []
     @State private var focusedIndex = 0
+    @State private var showClearConfirm = false
     @FocusState private var isSearchFocused: Bool
+
+    private var allFilteredSelected: Bool {
+        !filteredItems.isEmpty && selectedIDs.count == filteredItems.count
+    }
 
     var filteredItems: [HistoryItem] {
         let list = store.sortedItems.filter { item in
@@ -197,6 +202,15 @@ struct ClipboardPanelView: View {
                 focusedIndex = max(0, newItems.count - 1)
             }
         }
+        .confirmationDialog(L("panel.clear_history"), isPresented: $showClearConfirm) {
+            Button(L("common.delete"), role: .destructive) {
+                selectedIDs.removeAll()
+                store.clearUnpinned()
+            }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("panel.clear_history_confirm"))
+        }
     }
 
     private var focusedItemID: UUID? {
@@ -237,6 +251,26 @@ struct ClipboardPanelView: View {
                     )
 
                 Spacer()
+
+                Button {
+                    selectedIDs = allFilteredSelected ? [] : filteredItems.map(\.id)
+                } label: {
+                    Image(systemName: allFilteredSelected ? "checkmark.circle.fill" : "checkmark.circle")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L(allFilteredSelected ? "panel.deselect_all" : "panel.select_all"))
+                .disabled(filteredItems.isEmpty)
+
+                Button { showClearConfirm = true } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L("panel.clear_history"))
+                .disabled(store.items.isEmpty)
             }
             TextField(L("panel.search_placeholder"), text: $searchText)
                 .textFieldStyle(.roundedBorder)

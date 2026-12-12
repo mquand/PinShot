@@ -192,7 +192,7 @@ struct AnnotatorView: View {
     @State private var currentNumber = 1
     @State private var selectedShapeID: UUID?
     @State private var fontSize: CGFloat = 16
-    @State private var fontSizeUndoPushed = false
+    @State private var lastFontUndo = Date.distantPast
     @State private var resizingID: UUID?
     @State private var resizeBase: AnnotationShape?
     @State private var resizeFixed: CGPoint?
@@ -334,9 +334,12 @@ struct AnnotatorView: View {
                 guard let sel = shapes.first(where: { $0.id == selectedShapeID }),
                       sel.tool == .text || sel.tool == .numbering,
                       let idx = shapes.firstIndex(where: { $0.id == sel.id }) else { return }
-                if !fontSizeUndoPushed {
+                // Slider drags fire many updates — snapshot at most once per
+                // 0.4s so undo steps stay meaningful.
+                let now = Date()
+                if now.timeIntervalSince(lastFontUndo) > 0.4 {
                     pushUndo()
-                    fontSizeUndoPushed = true
+                    lastFontUndo = now
                 }
                 shapes[idx].fontSize = newValue
             }
@@ -583,9 +586,6 @@ struct AnnotatorView: View {
                     Image(systemName: "textformat.size")
                         .font(.caption2)
                     Slider(value: fontSizeBinding, in: 10...64)
-                        .onEditingChanged { editing in
-                            if !editing { fontSizeUndoPushed = false }
-                        }
                         .frame(width: 60)
                 }
             }

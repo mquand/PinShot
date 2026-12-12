@@ -42,6 +42,10 @@
 "panel.pinned" = "Pinned";
 "panel.paste_needs_accessibility" = "Grant Accessibility access to paste multiple items at once.";
 "panel.edit_image" = "Annotate image";
+"panel.select_all" = "Select all";
+"panel.deselect_all" = "Deselect all";
+"panel.clear_history" = "Clear history";
+"panel.clear_history_confirm" = "Delete all unpinned clipboard items? Pinned items are kept.";
 
 "annotator.window_title" = "PinShot Editor";
 "annotator.tool.arrow" = "Arrow";
@@ -80,6 +84,7 @@
 
 "common.cancel" = "Cancel";
 "common.add" = "Add";
+"common.delete" = "Delete";
 
 "error.screenshot.permission" = "Screen Recording permission required";
 "error.screenshot.failed" = "Screenshot capture failed";
