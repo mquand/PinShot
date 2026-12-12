@@ -45,7 +45,6 @@
 "panel.select_all" = "Chọn tất cả";
 "panel.deselect_all" = "Bỏ chọn tất cả";
 "panel.clear_history" = "Xoá lịch sử";
-"panel.clear_history_confirm" = "Xoá toàn bộ mục chưa ghim trong lịch sử? Mục đã ghim được giữ lại.";
 
 "annotator.window_title" = "Chỉnh sửa ảnh PinShot";
 "annotator.tool.arrow" = "Mũi tên";

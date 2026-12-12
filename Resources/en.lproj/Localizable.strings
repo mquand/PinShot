@@ -45,7 +45,6 @@
 "panel.select_all" = "Select all";
 "panel.deselect_all" = "Deselect all";
 "panel.clear_history" = "Clear history";
-"panel.clear_history_confirm" = "Delete all unpinned clipboard items? Pinned items are kept.";
 
 "annotator.window_title" = "PinShot Editor";
 "annotator.tool.arrow" = "Arrow";

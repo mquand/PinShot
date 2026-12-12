@@ -69,6 +69,12 @@ final class ClipboardPanelController {
             p.level = .floating
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.isFloatingPanel = true
+            // Traffic lights render detached above the rounded card on this
+            // chromeless-style panel — hide them. Esc / click-outside / picking
+            // an item all close the panel instead.
+            for btn in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                p.standardWindowButton(btn)?.isHidden = true
+            }
             p.titleVisibility = .hidden
             p.titlebarAppearsTransparent = true
             p.isMovableByWindowBackground = true
@@ -135,7 +141,6 @@ struct ClipboardPanelView: View {
     @State private var filter: PanelFilter = .all
     @State private var selectedIDs: [UUID] = []
     @State private var focusedIndex = 0
-    @State private var showClearConfirm = false
     @FocusState private var isSearchFocused: Bool
 
     private var allFilteredSelected: Bool {
@@ -202,15 +207,6 @@ struct ClipboardPanelView: View {
                 focusedIndex = max(0, newItems.count - 1)
             }
         }
-        .confirmationDialog(L("panel.clear_history"), isPresented: $showClearConfirm) {
-            Button(L("common.delete"), role: .destructive) {
-                selectedIDs.removeAll()
-                store.clearUnpinned()
-            }
-            Button(L("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L("panel.clear_history_confirm"))
-        }
     }
 
     private var focusedItemID: UUID? {
@@ -263,7 +259,10 @@ struct ClipboardPanelView: View {
                 .help(L(allFilteredSelected ? "panel.deselect_all" : "panel.select_all"))
                 .disabled(filteredItems.isEmpty)
 
-                Button { showClearConfirm = true } label: {
+                Button {
+                    selectedIDs.removeAll()
+                    store.clearUnpinned()
+                } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -289,11 +288,7 @@ struct ClipboardPanelView: View {
             .pickerStyle(.segmented)
             .controlSize(.small)
         }
-        // Extra top inset keeps content clear of the traffic-light buttons,
-        // which float over the transparent titlebar (fullSizeContentView).
-        .padding(.horizontal, 12)
-        .padding(.top, 30)
-        .padding(.bottom, 12)
+        .padding(12)
     }
 
     private var accessibilityBanner: some View {
