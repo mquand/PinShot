@@ -56,6 +56,10 @@
 "annotator.tool.crop" = "Crop";
 "annotator.undo" = "Undo";
 "annotator.redo" = "Redo";
+"annotator.rotate_cw" = "Rotate 90° clockwise";
+"annotator.rotate_ccw" = "Rotate 90° counter-clockwise";
+"annotator.flip_h" = "Flip horizontal";
+"annotator.flip_v" = "Flip vertical";
 "annotator.copied" = "Copied!";
 "annotator.save_as" = "Save As…";
 "annotator.copy_done" = "Copy & Done";

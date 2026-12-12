@@ -57,6 +57,7 @@ struct AnnotationShape: Identifiable, Equatable {
     var lineWidth: CGFloat
     var text: String = ""
     var numberValue: Int = 0
+    var fontSize: CGFloat = 16
 }
 
 struct CodableColor: Equatable {
@@ -190,6 +191,13 @@ struct AnnotatorView: View {
     @State private var copiedToast = false
     @State private var currentNumber = 1
     @State private var selectedShapeID: UUID?
+    @State private var fontSize: CGFloat = 16
+    @State private var fontSizeUndoPushed = false
+    @State private var resizingID: UUID?
+    @State private var resizeBase: AnnotationShape?
+    @State private var resizeFixed: CGPoint?
+    @State private var resizeStart: CGPoint?
+    @State private var resizeUndoPushed = false
     @State private var showLayerPanel = false
     @State private var saveToHistory = UserDefaults.standard.object(forKey: "annotatorSaveToHistory") as? Bool ?? true
     @State private var movingShapeID: UUID?
@@ -224,6 +232,20 @@ struct AnnotatorView: View {
                                                    style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                                     context.stroke(Path(bb), with: .color(Color.accentColor),
                                                    style: StrokeStyle(lineWidth: 1.5))
+                                    // Corner resize handles (TL, TR, BL, BR).
+                                    let hs: CGFloat = 9
+                                    for corner in [
+                                        CGPoint(x: bb.minX, y: bb.minY),
+                                        CGPoint(x: bb.maxX, y: bb.minY),
+                                        CGPoint(x: bb.minX, y: bb.maxY),
+                                        CGPoint(x: bb.maxX, y: bb.maxY)
+                                    ] {
+                                        let hr = CGRect(x: corner.x - hs / 2, y: corner.y - hs / 2,
+                                                        width: hs, height: hs)
+                                        context.fill(Path(hr), with: .color(.white))
+                                        context.stroke(Path(hr), with: .color(Color.accentColor),
+                                                       lineWidth: 1.5)
+                                    }
                                 }
                             }
                             .frame(width: fitted.width, height: fitted.height)
@@ -288,9 +310,98 @@ struct AnnotatorView: View {
         }
     }
     
+    /// Font-size slider is relevant when the text/numbering tool is active or
+    /// a text-like shape is selected.
+    private var showsFontSizeControl: Bool {
+        if selectedTool == .text || selectedTool == .numbering { return true }
+        guard let sel = shapes.first(where: { $0.id == selectedShapeID }) else { return false }
+        return sel.tool == .text || sel.tool == .numbering
+    }
+
+    /// Reads/writes the font size of the selected text-like shape when there
+    /// is one; otherwise edits the size used for the next text/numbering.
+    private var fontSizeBinding: Binding<CGFloat> {
+        Binding(
+            get: {
+                if let sel = shapes.first(where: { $0.id == selectedShapeID }),
+                   sel.tool == .text || sel.tool == .numbering {
+                    return sel.fontSize
+                }
+                return fontSize
+            },
+            set: { newValue in
+                fontSize = newValue
+                guard let sel = shapes.first(where: { $0.id == selectedShapeID }),
+                      sel.tool == .text || sel.tool == .numbering,
+                      let idx = shapes.firstIndex(where: { $0.id == sel.id }) else { return }
+                if !fontSizeUndoPushed {
+                    pushUndo()
+                    fontSizeUndoPushed = true
+                }
+                shapes[idx].fontSize = newValue
+            }
+        )
+    }
+
     private func handleDragChanged(_ value: DragGesture.Value, in size: CGSize) {
         let s = normalize(value.startLocation, in: size)
         let e = normalize(value.location, in: size)
+
+        // A shape is being resized via a corner handle.
+        if let base = resizeBase, let id = resizingID,
+           let fixed = resizeFixed, let start = resizeStart {
+            if !resizeUndoPushed {
+                pushUndo()
+                resizeUndoPushed = true
+            }
+            let cur = e
+            if let idx = shapes.firstIndex(where: { $0.id == id }) {
+                if base.tool == .text || base.tool == .numbering {
+                    // Dragging a text-like shape's handle scales its font size.
+                    let d0 = hypot(start.x - fixed.x, start.y - fixed.y)
+                    let d1 = hypot(cur.x - fixed.x, cur.y - fixed.y)
+                    if d0 > 0.001 {
+                        shapes[idx].fontSize = min(200, max(8, base.fontSize * d1 / d0))
+                    }
+                } else {
+                    // Per-axis scale away from the fixed (opposite) corner.
+                    let sx = abs(start.x - fixed.x) > 0.0001
+                        ? (cur.x - fixed.x) / (start.x - fixed.x) : 1
+                    let sy = abs(start.y - fixed.y) > 0.0001
+                        ? (cur.y - fixed.y) / (start.y - fixed.y) : 1
+                    func xform(_ p: CGPoint) -> CGPoint {
+                        CGPoint(x: fixed.x + (p.x - fixed.x) * sx,
+                                y: fixed.y + (p.y - fixed.y) * sy)
+                    }
+                    shapes[idx].start = xform(base.start)
+                    shapes[idx].end = xform(base.end)
+                    shapes[idx].points = base.points.map(xform)
+                }
+            }
+            return
+        }
+
+        // Pressing a corner handle of the selected shape starts a resize.
+        // Checked before the move hit-test so handles win over the shape body.
+        if activeShape == nil, movingShapeID == nil,
+           let sel = shapes.first(where: { $0.id == selectedShapeID }),
+           let bb = boundingRect(of: sel, in: size) {
+            let corners = [
+                CGPoint(x: bb.minX, y: bb.minY), CGPoint(x: bb.maxX, y: bb.minY),
+                CGPoint(x: bb.minX, y: bb.maxY), CGPoint(x: bb.maxX, y: bb.maxY)
+            ]
+            for (i, c) in corners.enumerated()
+            where hypot(value.startLocation.x - c.x, value.startLocation.y - c.y) <= 10 {
+                let opposite = corners[3 - i]
+                resizingID = sel.id
+                resizeBase = sel
+                resizeFixed = CGPoint(x: opposite.x / size.width,
+                                      y: opposite.y / size.height)
+                resizeStart = s
+                resizeUndoPushed = false
+                return
+            }
+        }
 
         // A shape is being moved: translate a snapshot of it by the drag delta.
         if let base = moveBase, let id = movingShapeID {
@@ -324,9 +435,15 @@ struct AnnotatorView: View {
         }
 
         if selectedTool == .text || selectedTool == .numbering {
+            // Dragging on empty canvas deselects the current shape.
+            selectedShapeID = nil
             return
         }
-        
+
+        // Same for drawing tools: a drag that missed every shape starts a new
+        // annotation, so drop the previous selection.
+        selectedShapeID = nil
+
         if selectedTool == .freehand || selectedTool == .highlighter {
             if activeShape == nil {
                 activeShape = AnnotationShape(
@@ -354,6 +471,14 @@ struct AnnotatorView: View {
     }
     
     private func handleDragEnded(_ value: DragGesture.Value, in size: CGSize) {
+        if resizingID != nil {
+            resizingID = nil
+            resizeBase = nil
+            resizeFixed = nil
+            resizeStart = nil
+            resizeUndoPushed = false
+            return
+        }
         if movingShapeID != nil {
             movingShapeID = nil
             moveBase = nil
@@ -378,7 +503,8 @@ struct AnnotatorView: View {
                 color: selectedColor,
                 lineWidth: lineWidth,
                 text: "",
-                numberValue: currentNumber
+                numberValue: currentNumber,
+                fontSize: fontSize
             ))
             currentNumber += 1
             activeShape = nil
@@ -452,6 +578,18 @@ struct AnnotatorView: View {
                     .frame(width: 60)
             }
 
+            if showsFontSizeControl {
+                HStack(spacing: 4) {
+                    Image(systemName: "textformat.size")
+                        .font(.caption2)
+                    Slider(value: fontSizeBinding, in: 10...64)
+                        .frame(width: 60)
+                        .onEditingChanged { editing in
+                            if !editing { fontSizeUndoPushed = false }
+                        }
+                }
+            }
+
             Divider().frame(height: 20)
 
             Button {
@@ -471,7 +609,39 @@ struct AnnotatorView: View {
             .keyboardShortcut("z", modifiers: [.command, .shift])
             .disabled(redoStack.isEmpty)
             .help(L("annotator.redo"))
-            
+
+            if selectedShapeID != nil {
+                Divider().frame(height: 20)
+
+                Button {
+                    transformSelectedShape { CGPoint(x: 1 - $0.y, y: $0.x) }
+                } label: {
+                    Image(systemName: "rotate.right")
+                }
+                .help(L("annotator.rotate_cw"))
+
+                Button {
+                    transformSelectedShape { CGPoint(x: $0.y, y: 1 - $0.x) }
+                } label: {
+                    Image(systemName: "rotate.left")
+                }
+                .help(L("annotator.rotate_ccw"))
+
+                Button {
+                    transformSelectedShape { CGPoint(x: 1 - $0.x, y: $0.y) }
+                } label: {
+                    Image(systemName: "arrow.left.and.right")
+                }
+                .help(L("annotator.flip_h"))
+
+                Button {
+                    transformSelectedShape { CGPoint(x: $0.x, y: 1 - $0.y) }
+                } label: {
+                    Image(systemName: "arrow.up.and.down")
+                }
+                .help(L("annotator.flip_v"))
+            }
+
             Button {
                 showLayerPanel.toggle()
             } label: {
@@ -526,7 +696,8 @@ struct AnnotatorView: View {
                 end: pt,
                 color: selectedColor,
                 lineWidth: lineWidth,
-                text: trimmed
+                text: trimmed,
+                fontSize: fontSize
             ))
         }
         pendingTextPoint = nil
@@ -576,6 +747,18 @@ struct AnnotatorView: View {
         displayImage = next.image
     }
 
+    /// Rotates/flips the selected shape around the canvas center by remapping
+    /// every stored point. Normalized coords are y-down, so CW 90° maps
+    /// (x,y) → (1-y, x). Text/numbering only move their anchor point.
+    private func transformSelectedShape(_ f: (CGPoint) -> CGPoint) {
+        guard let id = selectedShapeID,
+              let idx = shapes.firstIndex(where: { $0.id == id }) else { return }
+        pushUndo()
+        shapes[idx].start = f(shapes[idx].start)
+        shapes[idx].end = f(shapes[idx].end)
+        shapes[idx].points = shapes[idx].points.map(f)
+    }
+
     // MARK: - Shape selection & moving
 
     private func toCanvasPoint(_ norm: CGPoint, in size: CGSize) -> CGPoint {
@@ -590,6 +773,19 @@ struct AnnotatorView: View {
     }
 
     private func boundingRect(of shape: AnnotationShape, in size: CGSize) -> CGRect? {
+        // Text-like shapes get a real box estimated from the font size so the
+        // selection frame and resize handles match what's on screen.
+        if shape.tool == .text || shape.tool == .numbering {
+            let label = shape.tool == .text ? shape.text : "\(shape.numberValue)"
+            let textW = CGFloat(max(label.count, 1)) * shape.fontSize * 0.55
+            let halfW = (textW / 2 + shape.fontSize * 0.4 + 8) / size.width
+            let halfH = (shape.fontSize * 0.75 + 8) / size.height
+            let c = shape.start
+            return CGRect(x: (c.x - halfW) * size.width,
+                          y: (c.y - halfH) * size.height,
+                          width: halfW * 2 * size.width,
+                          height: halfH * 2 * size.height)
+        }
         var xs = [shape.start.x, shape.end.x]
         var ys = [shape.start.y, shape.end.y]
         for p in shape.points { xs.append(p.x); ys.append(p.y) }
@@ -712,7 +908,7 @@ struct AnnotatorView: View {
             context.stroke(Path(rect), with: .color(.white.opacity(0.6)), lineWidth: 1)
         case .text:
             let text = Text(shape.text)
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: shape.fontSize, weight: .bold))
                 .foregroundColor(color)
             context.draw(text, at: p1, anchor: .center)
         case .crop:
@@ -722,12 +918,12 @@ struct AnnotatorView: View {
                            style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             context.stroke(Path(rect), with: .color(Color.accentColor), lineWidth: 1.5)
         case .numbering:
-            let circleRadius: CGFloat = 20
+            let circleRadius: CGFloat = shape.fontSize * 1.25
             let circlePath = Path(ellipseIn: CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
                                                       width: circleRadius * 2, height: circleRadius * 2))
             context.fill(circlePath, with: .color(color))
             let numberText = Text("\(shape.numberValue)")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: shape.fontSize, weight: .bold))
                 .foregroundColor(.white)
             context.draw(numberText, at: p1, anchor: .center)
         }
@@ -858,7 +1054,7 @@ struct AnnotatorView: View {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = nsCtx
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 16 * scaleFactor, weight: .bold),
+                    .font: NSFont.systemFont(ofSize: shape.fontSize * scaleFactor, weight: .bold),
                     .foregroundColor: shape.color.nsColor
                 ]
                 let attrStr = NSAttributedString(string: shape.text, attributes: attrs)
@@ -866,7 +1062,7 @@ struct AnnotatorView: View {
                 attrStr.draw(at: CGPoint(x: p1.x - tSize.width / 2, y: p1.y - tSize.height / 2))
                 NSGraphicsContext.restoreGraphicsState()
             case .numbering:
-                let circleRadius: CGFloat = 20 * scaleFactor
+                let circleRadius: CGFloat = shape.fontSize * 1.25 * scaleFactor
                 let circleRect = CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
                                         width: circleRadius * 2, height: circleRadius * 2)
                 ctx.setFillColor(shape.color.nsColor.cgColor)
@@ -876,7 +1072,7 @@ struct AnnotatorView: View {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = nsCtx
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 16 * scaleFactor, weight: .bold),
+                    .font: NSFont.systemFont(ofSize: shape.fontSize * scaleFactor, weight: .bold),
                     .foregroundColor: NSColor.white
                 ]
                 let numberStr = NSAttributedString(string: "\(shape.numberValue)", attributes: attrs)

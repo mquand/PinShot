@@ -237,14 +237,6 @@ struct ClipboardPanelView: View {
                     )
 
                 Spacer()
-
-                Button { onClose() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.escape, modifiers: [])
             }
             TextField(L("panel.search_placeholder"), text: $searchText)
                 .textFieldStyle(.roundedBorder)
@@ -263,7 +255,11 @@ struct ClipboardPanelView: View {
             .pickerStyle(.segmented)
             .controlSize(.small)
         }
-        .padding(12)
+        // Extra top inset keeps content clear of the traffic-light buttons,
+        // which float over the transparent titlebar (fullSizeContentView).
+        .padding(.horizontal, 12)
+        .padding(.top, 30)
+        .padding(.bottom, 12)
     }
 
     private var accessibilityBanner: some View {

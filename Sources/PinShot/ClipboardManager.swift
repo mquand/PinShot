@@ -68,6 +68,13 @@ final class ClipboardManager: ObservableObject {
         case .image:
             if let img = store.loadFullImage(for: item) {
                 pb.writeObjects([img])
+                // writeObjects often leaves only TIFF on the board; Chromium-
+                // based apps (Electron, browsers) frequently require PNG.
+                if let tiff = img.tiffRepresentation,
+                   let rep = NSBitmapImageRep(data: tiff),
+                   let png = rep.representation(using: .png, properties: [:]) {
+                    pb.setData(png, forType: .png)
+                }
             }
         case .fileURLs:
             if let urls = item.fileURLs {
@@ -82,9 +89,9 @@ final class ClipboardManager: ObservableObject {
         pb.clearContents()
         if let img = NSImage(data: pngData) {
             pb.writeObjects([img])
-        } else {
-            pb.setData(pngData, forType: .png)
         }
+        // Explicit PNG type for Chromium-based apps that ignore TIFF-only boards.
+        pb.setData(pngData, forType: .png)
         lastChangeCount = pb.changeCount
     }
 

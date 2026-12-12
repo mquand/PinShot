@@ -56,6 +56,10 @@
 "annotator.tool.crop" = "Cắt ảnh";
 "annotator.undo" = "Hoàn tác";
 "annotator.redo" = "Làm lại";
+"annotator.rotate_cw" = "Xoay 90° theo chiều kim đồng hồ";
+"annotator.rotate_ccw" = "Xoay 90° ngược chiều kim đồng hồ";
+"annotator.flip_h" = "Lật ngang";
+"annotator.flip_v" = "Lật dọc";
 "annotator.copied" = "Đã copy!";
 "annotator.save_as" = "Lưu file…";
 "annotator.copy_done" = "Copy & Xong";
