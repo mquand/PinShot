@@ -39,6 +39,7 @@
 "panel.empty" = "No matching items.";
 "panel.clear_selection" = "Clear selection";
 "panel.paste_selected" = "Paste %d items";
+"panel.delete_selected" = "Delete selected items";
 "panel.pinned" = "Pinned";
 "panel.paste_needs_accessibility" = "Grant Accessibility access to paste multiple items at once.";
 "panel.edit_image" = "Annotate image";

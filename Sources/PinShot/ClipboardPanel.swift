@@ -373,6 +373,18 @@ struct ClipboardPanelView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    // Pinned items are protected from bulk deletes.
+                    for item in filteredItems where selectedIDs.contains(item.id) && !item.isPinned {
+                        store.delete(id: item.id)
+                    }
+                    selectedIDs.removeAll()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(L("panel.delete_selected"))
+                Button {
                     // Paste in the same order the user sees them, not selection order.
                     let chosen = filteredItems.filter { selectedIDs.contains($0.id) }
                     clipboard.pasteMultiple(chosen, onBeforePaste: onClose)

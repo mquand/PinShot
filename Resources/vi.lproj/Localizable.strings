@@ -39,6 +39,7 @@
 "panel.empty" = "Không có mục nào phù hợp.";
 "panel.clear_selection" = "Bỏ chọn";
 "panel.paste_selected" = "Dán %d mục";
+"panel.delete_selected" = "Xoá các mục đã chọn";
 "panel.pinned" = "Đã ghim";
 "panel.paste_needs_accessibility" = "Cấp quyền Trợ năng để dán nhiều mục cùng lúc.";
 "panel.edit_image" = "Vẽ chú thích ảnh";

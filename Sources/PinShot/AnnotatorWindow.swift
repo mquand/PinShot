@@ -85,8 +85,18 @@ struct CodableColor: Equatable {
 /// closes without needing a focusable SwiftUI button.
 private final class AnnotatorNSWindow: NSWindow {
     var onCancel: (() -> Void)?
+    static let deleteSelectionNotification = Notification.Name("PinShotDeleteSelection")
     override func cancelOperation(_ sender: Any?) {
         if let onCancel { onCancel() } else { super.cancelOperation(sender) }
+    }
+    override func keyDown(with event: NSEvent) {
+        // 51 = delete (backspace), 117 = forward delete — remove the selected
+        // annotation without needing the layer panel.
+        if event.keyCode == 51 || event.keyCode == 117 {
+            NotificationCenter.default.post(name: Self.deleteSelectionNotification, object: nil)
+        } else {
+            super.keyDown(with: event)
+        }
     }
 }
 
@@ -312,6 +322,10 @@ struct AnnotatorView: View {
             }
         }
         .frame(minWidth: 640, idealWidth: initialSize.width, minHeight: 460, idealHeight: initialSize.height)
+        .onReceive(NotificationCenter.default.publisher(
+            for: AnnotatorNSWindow.deleteSelectionNotification)) { _ in
+            deleteSelectedShape()
+        }
         .sheet(isPresented: Binding(
             get: { pendingTextPoint != nil },
             set: { if !$0 { pendingTextPoint = nil } }
@@ -501,6 +515,19 @@ struct AnnotatorView: View {
             moveBase = original
             movingShapeID = hit
             selectedShapeID = hit
+            return
+        }
+
+        // Pressing inside the selected shape's frame (but missing its hit
+        // area, e.g. the empty corner of a bounding box) still moves it —
+        // otherwise the drag would fall through and draw a new shape.
+        if activeShape == nil, selectedTool != .crop,
+           let selID = selectedShapeID,
+           let sel = shapes.first(where: { $0.id == selID }),
+           let quad = selectionQuad(of: sel, in: size),
+           pointInQuad(value.startLocation, quad: quad) {
+            moveBase = sel
+            movingShapeID = sel.id
             return
         }
 
@@ -725,6 +752,14 @@ struct AnnotatorView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+
+    private func deleteSelectedShape() {
+        guard let id = selectedShapeID,
+              let idx = shapes.firstIndex(where: { $0.id == id }) else { return }
+        pushUndo()
+        shapes.remove(at: idx)
+        selectedShapeID = nil
     }
 
     private func commitText() {
@@ -955,6 +990,23 @@ struct AnnotatorView: View {
             }
         }
         return nil
+    }
+
+    /// Even-odd point-in-polygon test for the (possibly rotated) selection
+    /// quad, used so drags inside the frame move the shape instead of
+    /// starting a new annotation.
+    private func pointInQuad(_ p: CGPoint, quad: [CGPoint]) -> Bool {
+        var inside = false
+        var j = quad.count - 1
+        for i in 0..<quad.count {
+            let a = quad[i], b = quad[j]
+            if (a.y > p.y) != (b.y > p.y),
+               p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                inside.toggle()
+            }
+            j = i
+        }
+        return inside
     }
 
     private func distanceToSegment(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
