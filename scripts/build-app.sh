@@ -24,7 +24,7 @@ if [ -n "${PINSHOT_SDK:-}" ]; then
 fi
 for ARCH in arm64 x86_64; do
     swiftc -O -module-name PinShot \
-        "${SDK_FLAGS[@]}" \
+        ${SDK_FLAGS[@]+"${SDK_FLAGS[@]}"} \
         -target "${ARCH}-apple-macosx13.0" \
         -o "$BIN_DIR/PinShot-${ARCH}" \
         Sources/PinShot/*.swift
