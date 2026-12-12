@@ -583,10 +583,10 @@ struct AnnotatorView: View {
                     Image(systemName: "textformat.size")
                         .font(.caption2)
                     Slider(value: fontSizeBinding, in: 10...64)
-                        .frame(width: 60)
                         .onEditingChanged { editing in
                             if !editing { fontSizeUndoPushed = false }
                         }
+                        .frame(width: 60)
                 }
             }
 
