@@ -21,7 +21,11 @@
 ### Tính năng
 - **Chụp màn hình (`⌥⇧S`):** Chụp vùng / cửa sổ (bấm `Space` để chọn nhanh cả cửa sổ app) hoặc toàn màn hình (`⌥⇧F`), tự động lưu vào lịch sử PinShot mà không làm rác Desktop.
 - **Chụp nhanh (`⌃⌥⇧S`):** Chụp xong copy thẳng vào clipboard và lưu vào lịch sử, **không mở Annotator lẫn preview** — tương đương `⌃⇧3` của macOS. Trong Annotator có checkbox "Lưu vào lịch sử" để bỏ lưu khi cần.
-- **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, thêm chữ, làm mờ che thông tin nhạy cảm (`CIPixellate`), Undo/Redo, bấm **Copy & Xong** để copy và cập nhật đè vào lịch sử.
+- **Vẽ chú thích nhanh:** Mũi tên, khung khoanh vùng, hình tròn, đường thẳng, tô màu, làm mờ che thông tin nhạy cảm, đánh số thứ tự, **cắt ảnh (Crop)**, Undo/Redo snapshot (hoàn tác cả thao tác kéo/xoá/sắp xếp layer).
+- **Chọn & di chuyển:** Click vào hình/chữ đã vẽ để chọn (hiện khung chọn), giữ và kéo để đổi vị trí.
+- **Phím tắt trong Annotator:** `⌘Z` hoàn tác, `⇧⌘Z` làm lại, `Enter` = Copy & Done, `Esc` đóng.
+- **Tự dán sau Copy & Done:** Ảnh sau khi copy được tự gửi `Cmd+V` vào app đang dùng — dán thẳng như Windows, kể cả app Electron khó tính.
+- **Cửa sổ PinShot tự ẩn khi chụp:** Clipboard panel, Settings, Annotator đang mở sẽ được ẩn trong lúc chụp để không bị "kéo" vào ảnh.
 - **Lịch sử Clipboard kiểu `Win + V` (`⌥V`):**
   - Floating popup nổi trên cùng, không kích hoạt app PinShot, lưu chung **Text & Ảnh**, tìm kiếm nhanh, ghim (Pin) mục quan trọng.
   - **Multi-Paste:** Tích chọn nhiều mục để dán 1 lúc (toàn Text → gộp dán 1 phát; có Ảnh → dán tuần tự từng mục).
@@ -63,7 +67,11 @@
 ### Features
 - **Screenshot (`⌥⇧S`):** Capture a region or app window (press `Space` while capturing to select an open window) or fullscreen (`⌥⇧F`). Captures are saved directly to PinShot history without cluttering your Desktop.
 - **Quick Capture (`⌃⌥⇧S`):** Copies straight to clipboard and saves to history **without opening the Annotator or preview** — the `⌃⇧3` equivalent. The Annotator also has a "Save to history" checkbox for captures you want to keep out of history.
-- **Quick Annotator:** Draw arrows, rectangles, text, and blur/pixelate sensitive areas (`CIPixellate`) with Undo/Redo. Click **Copy & Done** to copy to clipboard and update the history entry in-place.
+- **Quick Annotator:** Draw arrows, rectangles, circles, lines, freehand, highlighter, text, blur/pixelate sensitive areas, numbering, and **crop** — with snapshot-based Undo/Redo that also covers move/delete/reorder.
+- **Select & move:** Click any drawn shape or text to select it (marching-ants frame), then drag to reposition.
+- **Annotator shortcuts:** `⌘Z` undo, `⇧⌘Z` redo, `Enter` = Copy & Done, `Esc` closes.
+- **Auto-paste on Copy & Done:** The annotated image is copied and a synthetic `Cmd+V` is sent straight into the previously active app — works even with picky Electron apps.
+- **Self-hiding windows:** PinShot's own windows (clipboard panel, Settings, Annotator) hide during capture so they never appear inside screenshots.
 - **`Win + V` Clipboard History (`⌥V`):**
   - Non-activating floating panel storing both **Text & Images**, with instant search and Pin support.
   - **Multi-Paste:** Select multiple items to paste at once (text items are joined and pasted together; image/mixed selections are pasted sequentially).
@@ -106,4 +114,22 @@
 bash scripts/build-app.sh
 ```
 
-Or push a `v*` tag to trigger GitHub Actions (`macos-15`) to build `.zip` and `.dmg` releases automatically.
+Or push a `v*` tag to trigger GitHub Actions (`macos-15`) to build `.zip` and `.dmg` releases automatically. Releases are only built from version tags — pushes to `main` do not trigger CI.
+
+Release process:
+
+```bash
+git add -A
+git commit -m "feat: ..."
+git push origin main
+git tag vX.Y.Z          # e.g. v0.3.12 — must start with "v", no dot after it
+git push origin vX.Y.Z
+```
+
+The tag push triggers the **Build & Release** workflow, which builds a universal binary (arm64 + x86_64), packages `.zip` and `.dmg`, and publishes them to [Releases](https://github.com/mquand/PinShot/releases). To re-run a release for the same version, move the tag and force-push it: `git tag -f vX.Y.Z && git push -f origin vX.Y.Z`.
+
+To build locally instead (requires Command Line Tools only, no Xcode):
+
+```bash
+bash scripts/build-app.sh X.Y.Z   # optional version override; defaults to latest git tag
+```
