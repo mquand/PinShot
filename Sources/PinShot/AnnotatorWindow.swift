@@ -58,6 +58,9 @@ struct AnnotationShape: Identifiable, Equatable {
     var text: String = ""
     var numberValue: Int = 0
     var fontSize: CGFloat = 16
+    /// Rotation in radians around the shape's bounding-box center, in canvas
+    /// pixel space (y-down, so positive = clockwise).
+    var rotation: CGFloat = 0
 }
 
 struct CodableColor: Equatable {
@@ -203,6 +206,11 @@ struct AnnotatorView: View {
     @State private var movingShapeID: UUID?
     @State private var moveBase: AnnotationShape?
     @State private var moveUndoPushed = false
+    @State private var rotatingID: UUID?
+    @State private var rotateCenter: CGPoint?
+    @State private var rotateStartPointer: CGPoint?
+    @State private var rotateStartAngle: CGFloat = 0
+    @State private var rotateUndoPushed = false
 
     private var currentImage: NSImage { displayImage ?? baseImage }
 
@@ -226,25 +234,41 @@ struct AnnotatorView: View {
                                     drawShape(shape, in: &context, size: size)
                                 }
                                 if let sel = shapes.first(where: { $0.id == selectedShapeID }),
-                                   let bb = boundingRect(of: sel, in: size) {
-                                    let padded = bb.insetBy(dx: -4, dy: -4)
-                                    context.stroke(Path(padded), with: .color(.white),
-                                                   style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                                    context.stroke(Path(bb), with: .color(Color.accentColor),
-                                                   style: StrokeStyle(lineWidth: 1.5))
-                                    // Corner resize handles (TL, TR, BL, BR).
+                                   let quad = selectionQuad(of: sel, in: size) {
+                                    var frame = Path()
+                                    frame.move(to: quad[0])
+                                    frame.addLine(to: quad[1])
+                                    frame.addLine(to: quad[2])
+                                    frame.addLine(to: quad[3])
+                                    frame.closeSubpath()
+                                    context.stroke(frame, with: .color(.white),
+                                                   style: StrokeStyle(lineWidth: 3))
+                                    context.stroke(frame, with: .color(Color.accentColor),
+                                                   lineWidth: 1.5)
+                                    // Corner resize handles at the rotated corners.
                                     let hs: CGFloat = 9
-                                    for corner in [
-                                        CGPoint(x: bb.minX, y: bb.minY),
-                                        CGPoint(x: bb.maxX, y: bb.minY),
-                                        CGPoint(x: bb.minX, y: bb.maxY),
-                                        CGPoint(x: bb.maxX, y: bb.maxY)
-                                    ] {
+                                    for corner in quad {
                                         let hr = CGRect(x: corner.x - hs / 2, y: corner.y - hs / 2,
                                                         width: hs, height: hs)
                                         context.fill(Path(hr), with: .color(.white))
                                         context.stroke(Path(hr), with: .color(Color.accentColor),
                                                        lineWidth: 1.5)
+                                    }
+                                    // Rotate knob: stem from the top edge midpoint.
+                                    if let knob = rotateKnobCenter(of: sel, in: size) {
+                                        let topMid = CGPoint(x: (quad[0].x + quad[1].x) / 2,
+                                                             y: (quad[0].y + quad[1].y) / 2)
+                                        var stem = Path()
+                                        stem.move(to: topMid)
+                                        stem.addLine(to: knob)
+                                        context.stroke(stem, with: .color(Color.accentColor),
+                                                       style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                                        let kr: CGFloat = 7
+                                        let knobRect = CGRect(x: knob.x - kr, y: knob.y - kr,
+                                                              width: kr * 2, height: kr * 2)
+                                        context.fill(Path(ellipseIn: knobRect), with: .color(.white))
+                                        context.stroke(Path(ellipseIn: knobRect),
+                                                       with: .color(Color.accentColor), lineWidth: 1.5)
                                     }
                                 }
                             }
@@ -350,6 +374,28 @@ struct AnnotatorView: View {
         let s = normalize(value.startLocation, in: size)
         let e = normalize(value.location, in: size)
 
+        // A shape is being rotated via the knob above the selection frame.
+        if let id = rotatingID, let c = rotateCenter,
+           let startPointer = rotateStartPointer {
+            if !rotateUndoPushed {
+                pushUndo()
+                rotateUndoPushed = true
+            }
+            let a0 = atan2(startPointer.y - c.y, startPointer.x - c.x)
+            let a1 = atan2(value.location.y - c.y, value.location.x - c.x)
+            var angle = rotateStartAngle + (a1 - a0)
+            // Snap to right angles when close.
+            let snapped = (angle / (.pi / 2)).rounded() * (.pi / 2)
+            if abs(angle - snapped) < 0.06 { angle = snapped }
+            // Wrap into [-π, π].
+            while angle > .pi { angle -= 2 * .pi }
+            while angle < -.pi { angle += 2 * .pi }
+            if let idx = shapes.firstIndex(where: { $0.id == id }) {
+                shapes[idx].rotation = angle
+            }
+            return
+        }
+
         // A shape is being resized via a corner handle.
         if let base = resizeBase, let id = resizingID,
            let fixed = resizeFixed, let start = resizeStart {
@@ -357,7 +403,9 @@ struct AnnotatorView: View {
                 pushUndo()
                 resizeUndoPushed = true
             }
-            let cur = e
+            // Convert the pointer into the shape's unrotated local space so
+            // scaling works along the shape's own axes.
+            let cur = toLocalNorm(e, shape: base, in: size)
             if let idx = shapes.firstIndex(where: { $0.id == id }) {
                 if base.tool == .text || base.tool == .numbering {
                     // Dragging a text-like shape's handle scales its font size.
@@ -384,23 +432,42 @@ struct AnnotatorView: View {
             return
         }
 
-        // Pressing a corner handle of the selected shape starts a resize.
-        // Checked before the move hit-test so handles win over the shape body.
-        if activeShape == nil, movingShapeID == nil,
+        // Pressing the rotate knob or a corner handle of the selected shape
+        // starts a rotate/resize. Checked before the move hit-test so the
+        // handles win over the shape body.
+        if activeShape == nil, movingShapeID == nil, rotatingID == nil,
            let sel = shapes.first(where: { $0.id == selectedShapeID }),
-           let bb = boundingRect(of: sel, in: size) {
-            let corners = [
-                CGPoint(x: bb.minX, y: bb.minY), CGPoint(x: bb.maxX, y: bb.minY),
-                CGPoint(x: bb.minX, y: bb.maxY), CGPoint(x: bb.maxX, y: bb.maxY)
-            ]
-            for (i, c) in corners.enumerated()
+           let quad = selectionQuad(of: sel, in: size) {
+            if let knob = rotateKnobCenter(of: sel, in: size),
+               hypot(value.startLocation.x - knob.x, value.startLocation.y - knob.y) <= 10 {
+                rotatingID = sel.id
+                rotateCenter = rotationCenter(of: sel, in: size)
+                rotateStartPointer = value.startLocation
+                rotateStartAngle = sel.rotation
+                rotateUndoPushed = false
+                return
+            }
+            for (i, c) in quad.enumerated()
             where hypot(value.startLocation.x - c.x, value.startLocation.y - c.y) <= 10 {
-                let opposite = corners[3 - i]
+                // Opposite corner of the unrotated bounds, in local (stored)
+                // normalized coordinates.
+                let corners = [
+                    CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0),
+                    CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)
+                ]
+                let bb = boundingRect(of: sel, in: size)!
+                let localCorners = corners.map { n -> CGPoint in
+                    // Map unit-corner to the shape's actual bounds.
+                    let bx = bb.minX + n.x * bb.width
+                    let by = bb.minY + n.y * bb.height
+                    return toLocalNorm(CGPoint(x: bx / size.width, y: by / size.height),
+                                       shape: sel, in: size)
+                }
+                let opposite = localCorners[(i + 2) % 4]
                 resizingID = sel.id
                 resizeBase = sel
-                resizeFixed = CGPoint(x: opposite.x / size.width,
-                                      y: opposite.y / size.height)
-                resizeStart = s
+                resizeFixed = opposite
+                resizeStart = toLocalNorm(s, shape: sel, in: size)
                 resizeUndoPushed = false
                 return
             }
@@ -474,6 +541,13 @@ struct AnnotatorView: View {
     }
     
     private func handleDragEnded(_ value: DragGesture.Value, in size: CGSize) {
+        if rotatingID != nil {
+            rotatingID = nil
+            rotateCenter = nil
+            rotateStartPointer = nil
+            rotateUndoPushed = false
+            return
+        }
         if resizingID != nil {
             resizingID = nil
             resizeBase = nil
@@ -610,38 +684,6 @@ struct AnnotatorView: View {
             .disabled(redoStack.isEmpty)
             .help(L("annotator.redo"))
 
-            if selectedShapeID != nil && movingShapeID == nil && resizingID == nil {
-                Divider().frame(height: 20)
-
-                Button {
-                    transformSelectedShape { CGPoint(x: 1 - $0.y, y: $0.x) }
-                } label: {
-                    Image(systemName: "rotate.right")
-                }
-                .help(L("annotator.rotate_cw"))
-
-                Button {
-                    transformSelectedShape { CGPoint(x: $0.y, y: 1 - $0.x) }
-                } label: {
-                    Image(systemName: "rotate.left")
-                }
-                .help(L("annotator.rotate_ccw"))
-
-                Button {
-                    transformSelectedShape { CGPoint(x: 1 - $0.x, y: $0.y) }
-                } label: {
-                    Image(systemName: "arrow.left.and.right")
-                }
-                .help(L("annotator.flip_h"))
-
-                Button {
-                    transformSelectedShape { CGPoint(x: $0.x, y: 1 - $0.y) }
-                } label: {
-                    Image(systemName: "arrow.up.and.down")
-                }
-                .help(L("annotator.flip_v"))
-            }
-
             Button {
                 showLayerPanel.toggle()
             } label: {
@@ -747,18 +789,6 @@ struct AnnotatorView: View {
         displayImage = next.image
     }
 
-    /// Rotates/flips the selected shape around the canvas center by remapping
-    /// every stored point. Normalized coords are y-down, so CW 90° maps
-    /// (x,y) → (1-y, x). Text/numbering only move their anchor point.
-    private func transformSelectedShape(_ f: (CGPoint) -> CGPoint) {
-        guard let id = selectedShapeID,
-              let idx = shapes.firstIndex(where: { $0.id == id }) else { return }
-        pushUndo()
-        shapes[idx].start = f(shapes[idx].start)
-        shapes[idx].end = f(shapes[idx].end)
-        shapes[idx].points = shapes[idx].points.map(f)
-    }
-
     // MARK: - Shape selection & moving
 
     private func toCanvasPoint(_ norm: CGPoint, in size: CGSize) -> CGPoint {
@@ -799,33 +829,127 @@ struct AnnotatorView: View {
                       height: (maxY - minY + 2 * pad) * size.height)
     }
 
+    // MARK: - Rotation helpers
+
+    /// Rotates a canvas-space point around `center` by `angle` radians.
+    /// Canvas y-axis points down, so positive angles turn clockwise.
+    private func rotatePoint(_ p: CGPoint, around center: CGPoint, by angle: CGFloat) -> CGPoint {
+        let dx = p.x - center.x, dy = p.y - center.y
+        let c = cos(angle), s = sin(angle)
+        return CGPoint(x: center.x + dx * c - dy * s,
+                       y: center.y + dx * s + dy * c)
+    }
+
+    /// Center of the shape's unrotated bounds, in canvas pixels.
+    private func rotationCenter(of shape: AnnotationShape, in size: CGSize) -> CGPoint? {
+        guard let bb = boundingRect(of: shape, in: size) else { return nil }
+        return CGPoint(x: bb.midX, y: bb.midY)
+    }
+
+    /// The four corners of the selection frame in canvas pixels, rotated by
+    /// the shape's angle. Order: TL, TR, BR, BL of the unrotated bounds.
+    private func selectionQuad(of shape: AnnotationShape, in size: CGSize) -> [CGPoint]? {
+        guard let bb = boundingRect(of: shape, in: size),
+              let c = rotationCenter(of: shape, in: size) else { return nil }
+        let corners = [
+            CGPoint(x: bb.minX, y: bb.minY), CGPoint(x: bb.maxX, y: bb.minY),
+            CGPoint(x: bb.maxX, y: bb.maxY), CGPoint(x: bb.minX, y: bb.maxY)
+        ]
+        guard shape.rotation != 0 else { return corners }
+        return corners.map { rotatePoint($0, around: c, by: shape.rotation) }
+    }
+
+    /// Center of the rotate knob: above the top edge midpoint, pushed outward
+    /// along the shape's rotated "up" direction.
+    private func rotateKnobCenter(of shape: AnnotationShape, in size: CGSize) -> CGPoint? {
+        guard let quad = selectionQuad(of: shape, in: size),
+              let c = rotationCenter(of: shape, in: size) else { return nil }
+        let topMid = CGPoint(x: (quad[0].x + quad[1].x) / 2,
+                             y: (quad[0].y + quad[1].y) / 2)
+        // "Up" in canvas coords is -y; rotate that vector by the shape angle.
+        let up = CGPoint(x: -sin(shape.rotation), y: -cos(shape.rotation))
+        return CGPoint(x: topMid.x + up.x * 26, y: topMid.y + up.y * 26)
+    }
+
+    /// Maps a world-space normalized point into the shape's unrotated local
+    /// space (what the stored coordinates represent).
+    private func toLocalNorm(_ norm: CGPoint, shape: AnnotationShape, in size: CGSize) -> CGPoint {
+        var p = CGPoint(x: norm.x * size.width, y: norm.y * size.height)
+        if shape.rotation != 0, let c = rotationCenter(of: shape, in: size) {
+            p = rotatePoint(p, around: c, by: -shape.rotation)
+        }
+        return CGPoint(x: p.x / max(1, size.width), y: p.y / max(1, size.height))
+    }
+
+    /// Text/numbering rendered to an NSImage with rotation baked in, for the
+    /// Canvas preview where GraphicsContext cannot rotate a Text.
+    private func rotatedTextImage(for shape: AnnotationShape) -> NSImage? {
+        let label = shape.tool == .text ? shape.text : "\(shape.numberValue)"
+        guard !label.isEmpty else { return nil }
+        let isNumber = shape.tool == .numbering
+        let fontSize = shape.fontSize * 2 // render at 2x for retina
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: isNumber ? NSColor.white : shape.color.nsColor
+        ]
+        let str = NSAttributedString(string: label, attributes: attrs)
+        let textSize = str.size()
+        let pad: CGFloat = shape.fontSize * 0.9
+        let w = Int((textSize.width + pad * 2).rounded(.up))
+        let h = Int((textSize.height + pad * 2).rounded(.up))
+        guard w > 0, h > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .calibratedRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)
+        NSGraphicsContext.current = ctx
+        ctx?.imageInterpolation = .high
+        // Center the string, then rotate around that center.
+        ctx?.cgContext.translateBy(x: CGFloat(w) / 2, y: CGFloat(h) / 2)
+        ctx?.cgContext.rotate(by: -shape.rotation)
+        str.draw(at: CGPoint(x: -textSize.width / 2, y: -textSize.height / 2))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: NSSize(width: CGFloat(w) / 2, height: CGFloat(h) / 2))
+        image.addRepresentation(rep)
+        return image
+    }
+
     /// Topmost shape under the point, or nil. Used to grab shapes for moving.
     private func hitTest(_ point: CGPoint, in size: CGSize) -> UUID? {
         let threshold: CGFloat = 12
         for shape in shapes.reversed() {
+            // Undo the shape's rotation so the stored (unrotated) geometry
+            // can be tested with the usual checks.
+            var local = point
+            if shape.rotation != 0, let c = rotationCenter(of: shape, in: size) {
+                local = rotatePoint(point, around: c, by: -shape.rotation)
+            }
             switch shape.tool {
             case .rect, .circle, .pixelate:
-                if rectOf(shape, in: size).insetBy(dx: -threshold, dy: -threshold).contains(point) {
+                if rectOf(shape, in: size).insetBy(dx: -threshold, dy: -threshold).contains(local) {
                     return shape.id
                 }
             case .line, .arrow:
                 let p1 = toCanvasPoint(shape.start, in: size)
                 let p2 = toCanvasPoint(shape.end, in: size)
-                if distanceToSegment(point, p1, p2) <= threshold { return shape.id }
+                if distanceToSegment(local, p1, p2) <= threshold { return shape.id }
             case .freehand, .highlighter:
                 let pts = shape.points.map { toCanvasPoint($0, in: size) }
                 if pts.count >= 2 {
                     for i in 0..<(pts.count - 1)
-                    where distanceToSegment(point, pts[i], pts[i + 1]) <= threshold {
+                    where distanceToSegment(local, pts[i], pts[i + 1]) <= threshold {
                         return shape.id
                     }
                 } else if let first = pts.first,
-                          hypot(point.x - first.x, point.y - first.y) <= threshold {
+                          hypot(local.x - first.x, local.y - first.y) <= threshold {
                     return shape.id
                 }
             case .text, .numbering:
                 let c = toCanvasPoint(shape.start, in: size)
-                if hypot(point.x - c.x, point.y - c.y) <= 30 { return shape.id }
+                if hypot(local.x - c.x, local.y - c.y) <= 30 { return shape.id }
             case .crop:
                 break
             }
@@ -842,21 +966,63 @@ struct AnnotatorView: View {
     }
 
     private func drawShape(_ shape: AnnotationShape, in context: inout GraphicsContext, size: CGSize) {
-        let p1 = CGPoint(x: shape.start.x * size.width, y: shape.start.y * size.height)
-        let p2 = CGPoint(x: shape.end.x * size.width, y: shape.end.y * size.height)
+        var p1 = CGPoint(x: shape.start.x * size.width, y: shape.start.y * size.height)
+        var p2 = CGPoint(x: shape.end.x * size.width, y: shape.end.y * size.height)
+        var pts = shape.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
         let color = shape.color.swiftUIColor
+        let rot = shape.rotation
+        let center = rotationCenter(of: shape, in: size)
+
+        // Rotate every anchor point around the bounds center. Circle is
+        // rotationally symmetric so it can skip this entirely.
+        if rot != 0, let c = center, shape.tool != .circle {
+            p1 = rotatePoint(p1, around: c, by: rot)
+            p2 = rotatePoint(p2, around: c, by: rot)
+            pts = pts.map { rotatePoint($0, around: c, by: rot) }
+        }
+
+        // Axis-aligned bounds of the (possibly rotated) start/end corners.
+        func cornerRect() -> CGRect {
+            CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
+                   width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
+        }
+        // Path through the four rotated corners of the original bounds —
+        // used for rect/pixelate when the shape is rotated.
+        func rotatedQuadPath() -> Path {
+            // The four corners of the unrotated bounds, rotated.
+            let xs = [shape.start.x, shape.end.x]
+            let ys = [shape.start.y, shape.end.y]
+            let corners = [
+                CGPoint(x: min(xs[0], xs[1]), y: min(ys[0], ys[1])),
+                CGPoint(x: max(xs[0], xs[1]), y: min(ys[0], ys[1])),
+                CGPoint(x: max(xs[0], xs[1]), y: max(ys[0], ys[1])),
+                CGPoint(x: min(xs[0], xs[1]), y: max(ys[0], ys[1]))
+            ].map { n -> CGPoint in
+                var px = CGPoint(x: n.x * size.width, y: n.y * size.height)
+                if rot != 0, let c = center { px = rotatePoint(px, around: c, by: rot) }
+                return px
+            }
+            var path = Path()
+            path.move(to: corners[0])
+            path.addLine(to: corners[1])
+            path.addLine(to: corners[2])
+            path.addLine(to: corners[3])
+            path.closeSubpath()
+            return path
+        }
 
         switch shape.tool {
         case .rect:
-            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
-                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
-            context.stroke(Path(roundedRect: rect, cornerRadius: 4),
-                           with: .color(color),
-                           lineWidth: shape.lineWidth)
+            if rot != 0 {
+                context.stroke(rotatedQuadPath(), with: .color(color),
+                               lineWidth: shape.lineWidth)
+            } else {
+                context.stroke(Path(roundedRect: cornerRect(), cornerRadius: 4),
+                               with: .color(color),
+                               lineWidth: shape.lineWidth)
+            }
         case .circle:
-            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
-                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
-            context.stroke(Path(ellipseIn: rect),
+            context.stroke(Path(ellipseIn: cornerRect()),
                            with: .color(color),
                            lineWidth: shape.lineWidth)
         case .line:
@@ -869,7 +1035,8 @@ struct AnnotatorView: View {
             var path = Path()
             path.move(to: p1)
             path.addLine(to: p2)
-            let angle = atan2(p2.y - p1.y, p2.x - p1.x)
+            var angle = atan2(p2.y - p1.y, p2.x - p1.x)
+            if rot != 0 { angle += rot }
             let headLen: CGFloat = 14 + shape.lineWidth
             let a1 = angle + .pi * 0.82
             let a2 = angle - .pi * 0.82
@@ -880,37 +1047,38 @@ struct AnnotatorView: View {
             context.stroke(path, with: .color(color),
                            style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
         case .freehand:
-            guard shape.points.count > 1 else { break }
+            guard pts.count > 1 else { break }
             var path = Path()
-            let first = CGPoint(x: shape.points[0].x * size.width, y: shape.points[0].y * size.height)
-            path.move(to: first)
-            for point in shape.points.dropFirst() {
-                let pt = CGPoint(x: point.x * size.width, y: point.y * size.height)
-                path.addLine(to: pt)
-            }
+            path.move(to: pts[0])
+            for pt in pts.dropFirst() { path.addLine(to: pt) }
             context.stroke(path, with: .color(color),
                            style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
         case .highlighter:
-            guard shape.points.count > 1 else { break }
+            guard pts.count > 1 else { break }
             var path = Path()
-            let first = CGPoint(x: shape.points[0].x * size.width, y: shape.points[0].y * size.height)
-            path.move(to: first)
-            for point in shape.points.dropFirst() {
-                let pt = CGPoint(x: point.x * size.width, y: point.y * size.height)
-                path.addLine(to: pt)
-            }
+            path.move(to: pts[0])
+            for pt in pts.dropFirst() { path.addLine(to: pt) }
             context.stroke(path, with: .color(color.opacity(0.4)),
                            style: StrokeStyle(lineWidth: shape.lineWidth, lineCap: .round, lineJoin: .round))
         case .pixelate:
-            let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
-                              width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
-            context.fill(Path(rect), with: .color(Color.black.opacity(0.65)))
-            context.stroke(Path(rect), with: .color(.white.opacity(0.6)), lineWidth: 1)
+            if rot != 0 {
+                let q = rotatedQuadPath()
+                context.fill(q, with: .color(Color.black.opacity(0.65)))
+                context.stroke(q, with: .color(.white.opacity(0.6)), lineWidth: 1)
+            } else {
+                let rect = cornerRect()
+                context.fill(Path(rect), with: .color(Color.black.opacity(0.65)))
+                context.stroke(Path(rect), with: .color(.white.opacity(0.6)), lineWidth: 1)
+            }
         case .text:
-            let text = Text(shape.text)
-                .font(.system(size: shape.fontSize, weight: .bold))
-                .foregroundColor(color)
-            context.draw(text, at: p1, anchor: .center)
+            if rot != 0, let img = rotatedTextImage(for: shape) {
+                context.draw(Image(nsImage: img), at: p1, anchor: .center)
+            } else {
+                let text = Text(shape.text)
+                    .font(.system(size: shape.fontSize, weight: .bold))
+                    .foregroundColor(color)
+                context.draw(text, at: p1, anchor: .center)
+            }
         case .crop:
             let rect = CGRect(x: min(p1.x, p2.x), y: min(p1.y, p2.y),
                               width: abs(p2.x - p1.x), height: abs(p2.y - p1.y))
@@ -922,10 +1090,14 @@ struct AnnotatorView: View {
             let circlePath = Path(ellipseIn: CGRect(x: p1.x - circleRadius, y: p1.y - circleRadius,
                                                       width: circleRadius * 2, height: circleRadius * 2))
             context.fill(circlePath, with: .color(color))
-            let numberText = Text("\(shape.numberValue)")
-                .font(.system(size: shape.fontSize, weight: .bold))
-                .foregroundColor(.white)
-            context.draw(numberText, at: p1, anchor: .center)
+            if rot != 0, let img = rotatedTextImage(for: shape) {
+                context.draw(Image(nsImage: img), at: p1, anchor: .center)
+            } else {
+                let numberText = Text("\(shape.numberValue)")
+                    .font(.system(size: shape.fontSize, weight: .bold))
+                    .foregroundColor(.white)
+                context.draw(numberText, at: p1, anchor: .center)
+            }
         }
     }
 
@@ -962,6 +1134,26 @@ struct AnnotatorView: View {
             let p1 = CGPoint(x: shape.start.x * CGFloat(w), y: shape.start.y * CGFloat(h))
             let p2 = CGPoint(x: shape.end.x * CGFloat(w), y: shape.end.y * CGFloat(h))
             let lw = shape.lineWidth * scaleFactor
+
+            // Rotate the context around the shape's bounds center so the
+            // existing unrotated drawing code renders the shape rotated.
+            ctx.saveGState()
+            if shape.rotation != 0 {
+                var xs = [shape.start.x, shape.end.x]
+                var ys = [shape.start.y, shape.end.y]
+                for p in shape.points { xs.append(p.x); ys.append(p.y) }
+                if shape.tool == .text || shape.tool == .numbering {
+                    xs = [shape.start.x]; ys = [shape.start.y]
+                }
+                if let minX = xs.min(), let maxX = xs.max(),
+                   let minY = ys.min(), let maxY = ys.max() {
+                    let c = CGPoint(x: (minX + maxX) / 2 * CGFloat(w),
+                                    y: (minY + maxY) / 2 * CGFloat(h))
+                    ctx.translateBy(x: c.x, y: c.y)
+                    ctx.rotate(by: shape.rotation)
+                    ctx.translateBy(x: -c.x, y: -c.y)
+                }
+            }
 
             switch shape.tool {
             case .rect:
@@ -1082,6 +1274,7 @@ struct AnnotatorView: View {
             case .crop:
                 break
             }
+            ctx.restoreGState()
         }
 
         ctx.restoreGState()

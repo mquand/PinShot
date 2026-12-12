@@ -354,26 +354,39 @@ struct SettingsView: View {
 
             Divider()
 
-            HStack(spacing: 8) {
-                Button(L("menu.check_updates")) {
-                    Task { await updater.checkForUpdates() }
+            if updater.hasUpdate, let version = updater.latestVersion {
+                Button {
+                    Task { await updater.downloadUpdate() }
+                } label: {
+                    Label(String(format: L("updater.download_version"), version),
+                          systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
                 .disabled(updater.isBusy)
-                .controlSize(.small)
+            } else {
+                HStack(spacing: 8) {
+                    Button(L("menu.check_updates")) {
+                        Task { await updater.checkForUpdates() }
+                    }
+                    .disabled(updater.isBusy)
+                    .controlSize(.small)
 
-                if updater.isChecking {
-                    ProgressView().controlSize(.small)
+                    if updater.isChecking {
+                        ProgressView().controlSize(.small)
+                    }
+
+                    Spacer()
+
+                    Button(L("updater.open_releases")) {
+                        NSWorkspace.shared.open(updater.releasesPageURL)
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
                 }
-
-                Spacer()
-
-                Button(L("updater.open_releases")) {
-                    NSWorkspace.shared.open(updater.releasesPageURL)
-                }
-                .controlSize(.small)
-                .buttonStyle(.plain)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
             }
 
             if let message = updater.statusMessage {
@@ -381,18 +394,6 @@ struct SettingsView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if updater.hasUpdate, let version = updater.latestVersion {
-                Button {
-                    Task { await updater.downloadUpdate() }
-                } label: {
-                    Label(String(format: L("updater.download_version"), version),
-                          systemImage: "arrow.down.circle")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(updater.isBusy)
             }
 
             if updater.isDownloading || updater.isInstalling {
