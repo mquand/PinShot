@@ -747,14 +747,26 @@ struct AnnotatorView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(AnnotationTool.allCases) { tool in
-                    Button {
-                        selectedTool = tool
-                    } label: {
-                        Image(systemName: tool.systemImage)
-                            .frame(width: 24, height: 22)
+                    if selectedTool == tool {
+                        Button {
+                            selectedTool = tool
+                        } label: {
+                            Image(systemName: tool.systemImage)
+                                .frame(width: 24, height: 22)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .help(L(tool.labelKey))
+                    } else {
+                        Button {
+                            selectedTool = tool
+                        } label: {
+                            Image(systemName: tool.systemImage)
+                                .frame(width: 24, height: 22)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.secondary)
+                        .help(L(tool.labelKey))
                     }
-                    .buttonStyle(selectedTool == tool ? .borderedProminent : .bordered)
-                    .help(L(tool.labelKey))
                 }
 
                 Divider().frame(height: 20)
@@ -997,8 +1009,7 @@ struct AnnotatorView: View {
     /// Center of the rotate knob: above the top edge midpoint, pushed outward
     /// along the shape's rotated "up" direction.
     private func rotateKnobCenter(of shape: AnnotationShape, in size: CGSize) -> CGPoint? {
-        guard let quad = selectionQuad(of: shape, in: size),
-              let c = rotationCenter(of: shape, in: size) else { return nil }
+        guard let quad = selectionQuad(of: shape, in: size) else { return nil }
         let topMid = CGPoint(x: (quad[0].x + quad[1].x) / 2,
                              y: (quad[0].y + quad[1].y) / 2)
         // "Up" in canvas coords is -y; rotate that vector by the shape angle.
